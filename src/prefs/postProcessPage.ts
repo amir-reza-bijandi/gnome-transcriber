@@ -325,11 +325,30 @@ export function buildPostProcessPage(
   });
 
   let syncingProviderUi = false;
+  let updatingProviderPresetIdInternally = false;
   let syncingApiKey = false;
   let apiKeyLoadSeq = 0;
 
+  const setActiveProviderPresetId = (presetId: string): void => {
+    if (settings.get_string('postprocess-provider-preset-id') === presetId) {
+      return;
+    }
+    updatingProviderPresetIdInternally = true;
+    try {
+      settings.set_string('postprocess-provider-preset-id', presetId);
+    } finally {
+      updatingProviderPresetIdInternally = false;
+    }
+  };
+
   const loadApiKeyForPreset = (preset: ProviderPreset): void => {
     const seq = ++apiKeyLoadSeq;
+    syncingApiKey = true;
+    try {
+      apiKeyRow.set_text('');
+    } finally {
+      syncingApiKey = false;
+    }
     void secretStore.getPresetApiKey(preset.id, preset.provider).then((key) => {
       if (disposed || seq !== apiKeyLoadSeq) {
         return;
@@ -392,9 +411,7 @@ export function buildPostProcessPage(
       legacy,
     );
     settings.set_string('postprocess-provider-presets-json', nextJson);
-    if (settings.get_string('postprocess-provider-preset-id') !== active.id) {
-      settings.set_string('postprocess-provider-preset-id', active.id);
-    }
+    setActiveProviderPresetId(active.id);
     const updated = resolveActiveProviderPreset(nextJson, active.id, legacy);
     mirrorProviderPresetToLegacyKeys(settings, updated);
     providerPresets = loadProviderPresets();
@@ -411,7 +428,7 @@ export function buildPostProcessPage(
     if (!chosen) {
       return;
     }
-    settings.set_string('postprocess-provider-preset-id', chosen.id);
+    setActiveProviderPresetId(chosen.id);
     mirrorProviderPresetToLegacyKeys(settings, chosen);
     syncProviderUiFromSettings(false, true);
   });
@@ -540,7 +557,7 @@ export function buildPostProcessPage(
         legacy,
       );
       settings.set_string('postprocess-provider-presets-json', nextJson);
-      settings.set_string('postprocess-provider-preset-id', created.id);
+      setActiveProviderPresetId(created.id);
       mirrorProviderPresetToLegacyKeys(settings, created);
       syncProviderUiFromSettings(true, true);
     });
@@ -587,7 +604,7 @@ export function buildPostProcessPage(
     );
     void secretStore.deletePresetApiKey(active.id);
     settings.set_string('postprocess-provider-presets-json', nextJson);
-    settings.set_string('postprocess-provider-preset-id', nextActiveId);
+    setActiveProviderPresetId(nextActiveId);
     const nextActive = resolveActiveProviderPreset(nextJson, nextActiveId, legacy);
     mirrorProviderPresetToLegacyKeys(settings, nextActive);
     syncProviderUiFromSettings(true, true);
@@ -596,6 +613,9 @@ export function buildPostProcessPage(
   const providerPresetIdChangedId = settings.connect(
     'changed::postprocess-provider-preset-id',
     () => {
+      if (updatingProviderPresetIdInternally) {
+        return;
+      }
       syncProviderUiFromSettings(false, true);
     },
   );

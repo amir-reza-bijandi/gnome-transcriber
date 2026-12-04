@@ -10,6 +10,7 @@ import {
 } from './secretFallback.js';
 
 const FALLBACK_KEY = 'postprocess-api-key-fallback';
+const LEGACY_PROVIDERS: readonly PostProcessProvider[] = ['openai', 'gemini', 'anthropic'];
 
 const SECRET_SCHEMA = Secret.Schema.new(
   'org.gnome.shell.extensions.transcriber',
@@ -65,6 +66,16 @@ function clearPasswordAsync(keyId: string): Promise<boolean> {
   });
 }
 
+async function clearAllLegacyPasswordsAsync(): Promise<void> {
+  for (const legacy of LEGACY_PROVIDERS) {
+    try {
+      await clearPasswordAsync(legacy);
+    } catch {
+      // Ignore keyring clear errors when keyring is unavailable.
+    }
+  }
+}
+
 export class SecretStore {
   constructor(private readonly settings?: Gio.Settings) {}
 
@@ -94,7 +105,7 @@ export class SecretStore {
   async setPresetApiKey(
     presetId: string,
     key: string,
-    legacyProvider?: PostProcessProvider,
+    _legacyProvider?: PostProcessProvider,
   ): Promise<void> {
     const keyId = presetSecretKey(presetId);
     const trimmed = key.trim();
@@ -102,8 +113,8 @@ export class SecretStore {
     if (trimmed.length === 0) {
       try {
         await clearPasswordAsync(keyId);
-        if (presetId === DEFAULT_PROVIDER_PRESET_ID && legacyProvider) {
-          await clearPasswordAsync(legacyProvider);
+        if (presetId === DEFAULT_PROVIDER_PRESET_ID) {
+          await clearAllLegacyPasswordsAsync();
         }
       } catch {
         // Ignore keyring clear errors when keyring is unavailable.
@@ -118,6 +129,9 @@ export class SecretStore {
     try {
       const stored = await storePasswordAsync(keyId, trimmed);
       if (stored) {
+        if (presetId === DEFAULT_PROVIDER_PRESET_ID) {
+          await clearAllLegacyPasswordsAsync();
+        }
         if (this.settings) {
           const next = deleteFallbackApiKey(this.settings.get_string(FALLBACK_KEY), presetId);
           if (this.settings.get_string(FALLBACK_KEY) !== next) {
@@ -140,6 +154,9 @@ export class SecretStore {
     const keyId = presetSecretKey(presetId);
     try {
       await clearPasswordAsync(keyId);
+      if (presetId === DEFAULT_PROVIDER_PRESET_ID) {
+        await clearAllLegacyPasswordsAsync();
+      }
     } catch {
       // Ignore keyring clear errors when keyring is unavailable.
     }
