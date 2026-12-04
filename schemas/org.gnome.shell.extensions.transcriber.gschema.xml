@@ -23,7 +23,13 @@
     <key name="cycle-preset-hotkey" type="as">
       <default>[]</default>
       <summary>Switch post-processing preset hotkey</summary>
-      <description>Optional keybinding to cycle through post-processing prompt presets and show an OSD.</description>
+      <description>Optional keybinding to cycle through post-processing prompt presets.</description>
+    </key>
+
+    <key name="cycle-provider-preset-hotkey" type="as">
+      <default>[]</default>
+      <summary>Switch provider preset hotkey</summary>
+      <description>Optional keybinding to cycle through LLM provider presets.</description>
     </key>
 
     <key name="activation-mode" type="s">
@@ -149,6 +155,18 @@
       <default>false</default>
       <summary>Enable LLM post-processing</summary>
       <description>Send raw transcriptions to an LLM provider for cleanup before output.</description>
+    </key>
+
+    <key name="postprocess-provider-preset-id" type="s">
+      <default>''</default>
+      <summary>Active LLM provider preset ID</summary>
+      <description>Identifier of the selected LLM provider preset.</description>
+    </key>
+
+    <key name="postprocess-provider-presets-json" type="s">
+      <default>'[]'</default>
+      <summary>LLM provider presets (JSON)</summary>
+      <description>JSON-serialized array of saved LLM provider configurations.</description>
     </key>
 
     <key name="postprocess-provider" type="s">

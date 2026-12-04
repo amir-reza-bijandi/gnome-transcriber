@@ -1,6 +1,11 @@
-import type { PostProcessProvider, PromptPreset, ThinkingLevel } from '../core/types.js';
+import type {
+  PostProcessProvider,
+  PromptPreset,
+  ProviderPreset,
+  ThinkingLevel,
+} from '../core/types.js';
 
-export type { PostProcessProvider, PromptPreset, ThinkingLevel };
+export type { PostProcessProvider, PromptPreset, ProviderPreset, ThinkingLevel };
 
 export interface PostProcessConfig {
   provider: PostProcessProvider;

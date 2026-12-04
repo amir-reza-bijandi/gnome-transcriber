@@ -25,6 +25,15 @@ export interface PromptPreset {
   builtIn?: boolean;
 }
 
+export interface ProviderPreset {
+  id: string;
+  name: string;
+  provider: PostProcessProvider;
+  baseUrl: string;
+  model: string;
+  thinkingLevel: ThinkingLevel;
+}
+
 export type HistoryStatus = 'ok' | 'postprocess_failed' | 'transcription_failed';
 
 export interface HistoryEntry {
