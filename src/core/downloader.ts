@@ -51,6 +51,7 @@ export class ModelDownloader {
   private readonly modelsDir: string;
   private readonly transport: HttpTransport;
   private readonly fileStore: FileStore;
+  private vadDownloadPromise: Promise<void> | null = null;
 
   constructor(options: ModelDownloaderOptions) {
     this.modelsDir = options.modelsDir;
@@ -94,10 +95,35 @@ export class ModelDownloader {
 
     // tinyasr::Models::load requires silero_vad.onnx alongside any .tzf pack.
     if (!this.isVadInstalled()) {
-      await this.downloadAsset(SILERO_VAD_META, onProgress, cancellable);
+      await this.ensureVadDownloaded(onProgress, cancellable);
     }
 
     await this.downloadAsset(pack, onProgress, cancellable);
+  }
+
+  private async ensureVadDownloaded(
+    onProgress?: (progress: DownloadProgress) => void,
+    cancellable?: DownloadCancellable,
+  ): Promise<void> {
+    if (cancellable?.isCancelled()) {
+      throw new DownloadCancelledError();
+    }
+
+    if (!this.vadDownloadPromise) {
+      this.vadDownloadPromise = this.downloadAsset(
+        SILERO_VAD_META,
+        onProgress,
+        cancellable,
+      ).finally(() => {
+        this.vadDownloadPromise = null;
+      });
+    }
+
+    await this.vadDownloadPromise;
+
+    if (cancellable?.isCancelled()) {
+      throw new DownloadCancelledError();
+    }
   }
 
   async downloadTinylid(

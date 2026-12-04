@@ -89,7 +89,6 @@ describe('HistoryStore', () => {
       status: 'transcription_failed',
       rawText: '',
       error: 'Model inference failed',
-      failedAudioPath: '/tmp/failed-clip.wav',
     });
 
     expect(first.id).toBeTruthy();

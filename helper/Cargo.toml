@@ -8,5 +8,5 @@ license = "GPL-3.0-or-later"
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tinyasr = { git = "https://github.com/dkaraush/tinyasr.git", rev = "e034289132667fa8e87dd8d474a4dc59d447b2dc" }
+tinyasr = { git = "https://github.com/dkaraush/tinyasr.git", rev = "074a32767c4e9a1088355399156372b38ee09354" }
 tinylid = { git = "https://github.com/dkaraush/tinylid.git", rev = "dc720ee2289ff0cbf5959a888294be1b928ac072", features = ["threads"] }

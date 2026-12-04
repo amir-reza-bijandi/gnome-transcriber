@@ -1,6 +1,6 @@
 import type { LanguagePackMeta, ModelFileMeta } from './types.js';
 
-export const TINYASR_COMMIT = 'e034289132667fa8e87dd8d474a4dc59d447b2dc';
+export const TINYASR_COMMIT = '074a32767c4e9a1088355399156372b38ee09354';
 
 export const TINYASR_MODELS_BASE_URL = `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_COMMIT}/models`;
 

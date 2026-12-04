@@ -354,7 +354,11 @@ export default class TranscriberExtension extends Extension {
       return;
     }
 
-    const activePack = this.settings.get_string('active-language-pack');
+    const configuredPack = this.settings.get_string('active-language-pack');
+    const isActivePackReady =
+      Boolean(this.downloader?.isVadInstalled()) &&
+      this.getInstalledPacks().includes(configuredPack);
+    const activePack = isActivePackReady ? configuredPack : '';
     const languageMode = this.readLanguageMode();
     const threads = Math.max(1, Math.min(MAX_HELPER_THREADS, GLib.get_num_processors()));
 

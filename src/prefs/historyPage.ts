@@ -94,18 +94,6 @@ export function buildHistoryPage(
   settings.bind('history-max-entries', maxEntriesRow, 'value', Gio.SettingsBindFlags.DEFAULT);
   storageGroup.add(maxEntriesRow);
 
-  const saveFailedAudioRow = new Adw.SwitchRow({
-    title: 'Retain Failed Recording Audio',
-    subtitle: 'Save the WAV clip when transcription fails so it can be inspected or retried',
-  });
-  settings.bind(
-    'history-save-failed-audio',
-    saveFailedAudioRow,
-    'active',
-    Gio.SettingsBindFlags.DEFAULT,
-  );
-  storageGroup.add(saveFailedAudioRow);
-
   page.add(storageGroup);
 
   // --- History Entries Group ---
@@ -192,11 +180,9 @@ export function buildHistoryPage(
       : entry.languagePack;
     const subtitle = `${formatTimestamp(entry.timestamp)} • ${formatDuration(entry.durationMs)} • ${langMeta}`;
 
-    const row = new Adw.ExpanderRow({
-      title: formatSnippet(entry),
-      subtitle,
-      use_markup: false,
-    });
+    const row = new Adw.ExpanderRow({ use_markup: false });
+    row.set_title(formatSnippet(entry));
+    row.set_subtitle(subtitle);
 
     const badgeInfo = getStatusBadgeInfo(entry.status);
     const badge = new Gtk.Label({

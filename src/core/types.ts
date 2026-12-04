@@ -39,7 +39,6 @@ export interface HistoryEntry {
   provider?: PostProcessProvider;
   thinkingLevel?: ThinkingLevel;
   error?: string;
-  failedAudioPath?: string;
 }
 
 export interface ModelFileMeta {

@@ -272,6 +272,39 @@ describe('ModelDownloader', () => {
     expect(fs.listFiles(modelsDir)).toEqual([]);
   });
 
+  it('coalesces concurrent silero_vad.onnx.gz downloads when multiple packs start simultaneously', async () => {
+    const fs = new InMemoryFileStore();
+    const transport = new FakeHttpTransport(fs);
+    const enFa = getLanguagePackById('en-fa')!;
+    const enRuUk = getLanguagePackById('en-ru-uk')!;
+
+    const vadContent = new TextEncoder().encode('shared-silero-vad-onnx-bytes');
+    const enFaContent = new TextEncoder().encode('en-fa-pack-bytes');
+    const enRuUkContent = new TextEncoder().encode('en-ru-uk-pack-bytes');
+
+    transport.setPayload(SILERO_VAD_META.url, vadContent);
+    transport.setPayload(enFa.url, enFaContent);
+    transport.setPayload(enRuUk.url, enRuUkContent);
+
+    const downloader = new ModelDownloader({ modelsDir, transport, fileStore: fs });
+    expect(downloader.isVadInstalled()).toBe(false);
+
+    await Promise.all([downloader.downloadPack('en-fa'), downloader.downloadPack('en-ru-uk')]);
+
+    const vadRequests = transport.requestedUrls.filter((url) => url === SILERO_VAD_META.url);
+    expect(vadRequests).toHaveLength(1);
+    expect(downloader.isVadInstalled()).toBe(true);
+    expect(downloader.getInstalledPacks().sort()).toEqual(['en-fa', 'en-ru-uk']);
+    expect(fs.files.get(`${modelsDir}/silero_vad.onnx`)).toEqual(vadContent);
+    expect(fs.files.get(`${modelsDir}/en-fa.tzf`)).toEqual(enFaContent);
+    expect(fs.files.get(`${modelsDir}/en-ru-uk.tzf`)).toEqual(enRuUkContent);
+    expect(fs.listFiles(modelsDir).sort()).toEqual([
+      'en-fa.tzf',
+      'en-ru-uk.tzf',
+      'silero_vad.onnx',
+    ]);
+  });
+
   it('rejects unknown pack ids', async () => {
     const fs = new InMemoryFileStore();
     const transport = new FakeHttpTransport(fs);

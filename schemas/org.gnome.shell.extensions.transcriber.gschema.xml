@@ -194,11 +194,5 @@
       <summary>Maximum history entries</summary>
       <description>Maximum number of dictation history records retained on disk.</description>
     </key>
-
-    <key name="history-save-failed-audio" type="b">
-      <default>false</default>
-      <summary>Retain failed recording audio</summary>
-      <description>Save the WAV clip when transcription fails so it can be retried from History.</description>
-    </key>
   </schema>
 </schemalist>

@@ -33,7 +33,7 @@ describe('MODEL_CATALOG', () => {
     }
 
     const expectedPrefix = `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_COMMIT}/models/`;
-    expect(TINYASR_COMMIT).toBe('e034289132667fa8e87dd8d474a4dc59d447b2dc');
+    expect(TINYASR_COMMIT).toBe('074a32767c4e9a1088355399156372b38ee09354');
 
     for (const pack of MODEL_CATALOG) {
       expect(pack.filename).toBe(`${pack.id}.tzf`);

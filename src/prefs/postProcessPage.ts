@@ -641,11 +641,9 @@ export function buildPostProcessPage(
   settings.bind('postprocess-fallback-raw', fallbackRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   reliabilityGroup.add(fallbackRow);
 
-  const testRow = new Adw.ActionRow({
-    title: 'Connection Test',
-    subtitle: 'Verify endpoint, API key, model, and thinking level configuration',
-    use_markup: false,
-  });
+  const testRow = new Adw.ActionRow({ use_markup: false });
+  testRow.set_title('Connection Test');
+  testRow.set_subtitle('Verify endpoint, API key, model, and thinking level configuration');
 
   const testSpinner = new Gtk.Spinner({
     valign: Gtk.Align.CENTER,
