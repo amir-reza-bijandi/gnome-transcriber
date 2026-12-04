@@ -37,9 +37,9 @@ export class GjsHttpClient implements HttpClient {
   async request(
     req: {
       url: string;
-      method: 'POST';
+      method: 'GET' | 'POST';
       headers: Record<string, string>;
-      body: string;
+      body?: string;
       timeoutSec: number;
     },
     cancellable?: PostProcessCancellable,
@@ -63,8 +63,10 @@ export class GjsHttpClient implements HttpClient {
       }
     }
 
-    const encodedBody = new TextEncoder().encode(req.body);
-    message.set_request_body_from_bytes(contentType, new GLib.Bytes(encodedBody));
+    if (req.body !== undefined) {
+      const encodedBody = new TextEncoder().encode(req.body);
+      message.set_request_body_from_bytes(contentType, new GLib.Bytes(encodedBody));
+    }
 
     const gioCancellable = new Gio.Cancellable();
     let timedOut = false;

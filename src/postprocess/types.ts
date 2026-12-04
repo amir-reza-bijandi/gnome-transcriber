@@ -29,13 +29,29 @@ export interface PostProcessCancellable {
   onCancel?(listener: () => void): () => void;
 }
 
+export interface ModelOption {
+  id: string;
+  label?: string;
+}
+
+export type ModelListConfig = Pick<
+  PostProcessConfig,
+  'provider' | 'baseUrl' | 'apiKey' | 'timeoutSec'
+>;
+
+export interface ListModelsHttpRequest {
+  url: string;
+  method: 'GET';
+  headers: Record<string, string>;
+}
+
 export interface HttpClient {
   request(
     req: {
       url: string;
-      method: 'POST';
+      method: 'GET' | 'POST';
       headers: Record<string, string>;
-      body: string;
+      body?: string;
       timeoutSec: number;
     },
     cancellable?: PostProcessCancellable,

@@ -1,5 +1,7 @@
 import { buildAnthropicRequest, parseAnthropicResponse } from './anthropic.js';
+import { filterModels } from './fuzzy.js';
 import { buildGeminiRequest, buildGeminiThinkingConfig, parseGeminiResponse } from './gemini.js';
+import { buildListModelsRequest, parseListModelsResponse } from './models.js';
 import { buildOpenAiRequest, parseOpenAiResponse } from './openai.js';
 import {
   addCustomPreset,
@@ -19,6 +21,9 @@ import {
   type HttpClient,
   type HttpRequest,
   type HttpResponse,
+  type ListModelsHttpRequest,
+  type ModelListConfig,
+  type ModelOption,
   type PostProcessCancellable,
   type PostProcessConfig,
   type PostProcessErrorCode,
@@ -33,16 +38,19 @@ export {
   buildAnthropicRequest,
   buildGeminiRequest,
   buildGeminiThinkingConfig,
+  buildListModelsRequest,
   buildOpenAiRequest,
   cyclePromptPreset,
   DEFAULT_BASE_URLS,
   DEFAULT_PROMPT_PRESETS,
   deleteCustomPreset,
+  filterModels,
   mergePromptPresets,
   normalizeBaseUrl,
   parseAnthropicResponse,
   parseCustomPresets,
   parseGeminiResponse,
+  parseListModelsResponse,
   parseOpenAiResponse,
   PostProcessError,
   renameCustomPreset,
@@ -51,6 +59,9 @@ export {
   type HttpClient,
   type HttpRequest,
   type HttpResponse,
+  type ListModelsHttpRequest,
+  type ModelListConfig,
+  type ModelOption,
   type PostProcessCancellable,
   type PostProcessConfig,
   type PostProcessErrorCode,
@@ -183,6 +194,67 @@ export class PostProcessor {
     }
 
     return parseProviderResponse(config.provider, parsed);
+  }
+
+  async listModels(
+    config: ModelListConfig,
+    cancellable?: PostProcessCancellable,
+  ): Promise<ModelOption[]> {
+    if (cancellable?.isCancelled()) {
+      throw new PostProcessError('Model fetch cancelled', { code: 'cancelled' });
+    }
+
+    const req = buildListModelsRequest(config);
+
+    let response: HttpResponse;
+    try {
+      response = await this.httpClient.request(
+        {
+          url: req.url,
+          method: req.method,
+          headers: req.headers,
+          timeoutSec: config.timeoutSec,
+        },
+        cancellable,
+      );
+    } catch (err) {
+      if (err instanceof PostProcessError) {
+        throw err;
+      }
+      if (cancellable?.isCancelled()) {
+        throw new PostProcessError('Model fetch cancelled', {
+          code: 'cancelled',
+          cause: err,
+        });
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      throw new PostProcessError(`Failed to fetch models: ${message}`, {
+        code: 'network_error',
+        cause: err,
+      });
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      throw new PostProcessError(extractApiErrorMessage(response.body, response.status), {
+        code: 'http_error',
+        status: response.status,
+        responseBody: response.body,
+      });
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(response.body);
+    } catch (err) {
+      throw new PostProcessError('Failed to parse provider models JSON response', {
+        code: 'parse_error',
+        status: response.status,
+        responseBody: response.body,
+        cause: err,
+      });
+    }
+
+    return parseListModelsResponse(config.provider, parsed);
   }
 
   async testConnection(
