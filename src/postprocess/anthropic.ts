@@ -33,6 +33,7 @@ export function buildAnthropicRequest(cfg: PostProcessConfig, text: string): Htt
     model: cfg.model,
     max_tokens: BASE_MAX_TOKENS,
     messages: [{ role: 'user', content: text }],
+    stream: false,
   };
 
   const systemPrompt = cfg.systemPrompt.trim();

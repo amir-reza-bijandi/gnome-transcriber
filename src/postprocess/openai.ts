@@ -25,6 +25,7 @@ export function buildOpenAiRequest(cfg: PostProcessConfig, text: string): HttpRe
   const body: Record<string, unknown> = {
     model: cfg.model,
     messages,
+    stream: false,
   };
 
   if (cfg.thinkingLevel !== 'off') {

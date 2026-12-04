@@ -146,6 +146,137 @@ function parseProviderResponse(provider: PostProcessProvider, json: unknown): st
   }
 }
 
+function extractSseChunkText(provider: PostProcessProvider, chunk: unknown): string {
+  if (typeof chunk !== 'object' || chunk === null) {
+    return '';
+  }
+
+  const record = chunk as Record<string, unknown>;
+  if (record['error'] !== undefined && record['error'] !== null) {
+    const errVal = record['error'];
+    const msg =
+      typeof errVal === 'string'
+        ? errVal
+        : typeof errVal === 'object' &&
+            typeof (errVal as { message?: unknown }).message === 'string'
+          ? (errVal as { message: string }).message
+          : JSON.stringify(errVal);
+    throw new PostProcessError(`Provider stream error: ${msg}`, { code: 'http_error' });
+  }
+
+  if (provider === 'openai') {
+    const choices = record['choices'];
+    if (!Array.isArray(choices) || choices.length === 0) {
+      return '';
+    }
+    const first = choices[0] as {
+      delta?: { content?: unknown };
+      message?: { content?: unknown };
+    };
+    const content = first?.delta?.content ?? first?.message?.content;
+    if (typeof content === 'string') {
+      return content;
+    }
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => {
+          if (typeof part === 'object' && part !== null) {
+            const p = part as { type?: unknown; text?: unknown };
+            if (p.type === 'text' && typeof p.text === 'string') {
+              return p.text;
+            }
+          }
+          return '';
+        })
+        .join('');
+    }
+    return '';
+  }
+
+  if (provider === 'anthropic') {
+    if (record['type'] === 'content_block_delta') {
+      const delta = record['delta'] as { type?: unknown; text?: unknown } | undefined;
+      if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+        return delta.text;
+      }
+    }
+    return '';
+  }
+
+  // gemini
+  const candidates = record['candidates'];
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    return '';
+  }
+  const first = candidates[0] as { content?: { parts?: unknown } };
+  const parts = first?.content?.parts;
+  if (!Array.isArray(parts)) {
+    return '';
+  }
+  return parts
+    .map((part) => {
+      if (typeof part === 'object' && part !== null) {
+        const p = part as { text?: unknown; thought?: unknown };
+        if (p.thought === true) {
+          return '';
+        }
+        if (typeof p.text === 'string') {
+          return p.text;
+        }
+      }
+      return '';
+    })
+    .join('');
+}
+
+function parseProviderSseResponse(provider: PostProcessProvider, body: string): string | null {
+  const lines = body.split(/\r?\n/);
+  const dataPayloads: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('data:')) {
+      dataPayloads.push(trimmed.slice(5).trim());
+    }
+  }
+  if (dataPayloads.length === 0) {
+    return null;
+  }
+
+  let parsedAny = false;
+  let combined = '';
+  for (const payload of dataPayloads) {
+    if (payload.length === 0 || payload === '[DONE]') {
+      continue;
+    }
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+    parsedAny = true;
+    combined += extractSseChunkText(provider, chunk);
+  }
+
+  if (!parsedAny) {
+    return null;
+  }
+
+  const trimmed = combined.trim();
+  if (trimmed.length === 0) {
+    throw new PostProcessError('Provider returned empty text', { code: 'empty_response' });
+  }
+  return trimmed;
+}
+
+function summarizeUnparseableBody(body: string): string {
+  const compact = body.replace(/\s+/g, ' ').trim();
+  if (compact.length === 0) {
+    return '(empty response body)';
+  }
+  return compact.length <= 120 ? compact : `${compact.slice(0, 119)}…`;
+}
+
 export class PostProcessor {
   constructor(private readonly httpClient: HttpClient) {}
 
@@ -203,11 +334,17 @@ export class PostProcessor {
       });
     }
 
+    const cleanedBody = response.body.replace(/^\uFEFF/, '').trim();
     let parsed: unknown;
     try {
-      parsed = JSON.parse(response.body);
+      parsed = JSON.parse(cleanedBody);
     } catch (err) {
-      throw new PostProcessError('Failed to parse provider JSON response', {
+      const sseText = parseProviderSseResponse(config.provider, cleanedBody);
+      if (sseText !== null) {
+        return sseText;
+      }
+      const snippet = summarizeUnparseableBody(cleanedBody);
+      throw new PostProcessError(`Failed to parse provider JSON response: ${snippet}`, {
         code: 'parse_error',
         status: response.status,
         responseBody: response.body,

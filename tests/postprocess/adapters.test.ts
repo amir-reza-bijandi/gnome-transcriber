@@ -47,6 +47,7 @@ describe('OpenAI adapter', () => {
     expect(req.headers['Authorization']).toBe('Bearer test-key');
     expect(req.headers['Content-Type']).toBe('application/json');
     expect(req.body).not.toHaveProperty('reasoning_effort');
+    expect(req.body['stream']).toBe(false);
     expect(req.body['model']).toBe('gpt-4o-mini');
     expect(req.body['messages']).toEqual([
       { role: 'system', content: 'Clean up the dictated text.' },
@@ -222,6 +223,7 @@ describe('Anthropic adapter', () => {
     expect(req.headers['x-api-key']).toBe('test-key');
     expect(req.headers['anthropic-version']).toBe('2023-06-01');
     expect(req.body).not.toHaveProperty('thinking');
+    expect(req.body['stream']).toBe(false);
     expect(typeof req.body['max_tokens']).toBe('number');
     expect(req.body['system']).toBe('Clean up the dictated text.');
     expect(req.body['messages']).toEqual([{ role: 'user', content: 'raw text' }]);
@@ -338,5 +340,37 @@ describe('PostProcessor', () => {
     expect(failResult.ok).toBe(false);
     expect(failResult.latencyMs).toBeGreaterThanOrEqual(0);
     expect(failResult.error).toContain('Invalid API key');
+  });
+
+  it('falls back to SSE parsing when an OpenAI-compatible proxy streams on 200', async () => {
+    const sseBody = [
+      'data: {"id":"1","choices":[{"delta":{"role":"assistant"}}]}',
+      '',
+      'data: {"id":"1","choices":[{"delta":{"content":"Hello, "}}]}',
+      '',
+      'data: {"id":"1","choices":[{"delta":{"content":"world!"}}]}',
+      '',
+      'data: [DONE]',
+    ].join('\n');
+
+    const client: HttpClient = {
+      request: vi.fn().mockResolvedValue({ status: 200, body: sseBody }),
+    };
+    const out = await new PostProcessor(client).process('hello world', makeConfig());
+    expect(out).toBe('Hello, world!');
+  });
+
+  it('includes a body snippet when response is neither JSON nor SSE', async () => {
+    const client: HttpClient = {
+      request: vi.fn().mockResolvedValue({
+        status: 200,
+        body: '<html><body>Gateway page</body></html>',
+      }),
+    };
+    await expect(new PostProcessor(client).process('hello', makeConfig())).rejects.toMatchObject({
+      name: 'PostProcessError',
+      code: 'parse_error',
+      message: expect.stringContaining('<html><body>Gateway page</body></html>'),
+    });
   });
 });
