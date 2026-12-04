@@ -137,6 +137,10 @@ export class WorkerClient implements WorkerTransport {
         return;
       }
       this.start();
+      if (cmd.type !== 'load_models' && this.lastLoadModelsCmd) {
+        const loadLine = `${JSON.stringify(this.lastLoadModelsCmd)}\n`;
+        this.writeQueue.push(this.encoder.encode(loadLine));
+      }
     }
 
     const line = `${JSON.stringify(cmd)}\n`;
@@ -253,6 +257,15 @@ export class WorkerClient implements WorkerTransport {
     this.isWriting = true;
 
     stream.write_all_async(chunk, GLib.PRIORITY_DEFAULT, cancellable, (_src, res) => {
+      if (this.stdinStream !== stream) {
+        try {
+          stream.write_all_finish(res);
+        } catch {
+          // Ignore stale write completion from a previous subprocess.
+        }
+        return;
+      }
+
       try {
         stream.write_all_finish(res);
       } catch (err) {
@@ -261,8 +274,8 @@ export class WorkerClient implements WorkerTransport {
           this.logger.error(`Failed to write command to worker stdin: ${String(err)}`);
         }
       } finally {
-        this.isWriting = false;
         if (this.stdinStream === stream) {
+          this.isWriting = false;
           this.pumpWriteQueue();
         }
       }
