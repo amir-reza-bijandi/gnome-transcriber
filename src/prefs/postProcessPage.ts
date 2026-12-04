@@ -80,69 +80,41 @@ function promptForPresetName(
   confirmLabel: string,
   onConfirm: (name: string) => void,
 ): void {
-  const root = anchor.get_root();
-  const dialog = new Gtk.Window({
-    title,
-    modal: true,
-    resizable: false,
-    default_width: 360,
+  const dialog = new Adw.AlertDialog({
+    heading: title,
+    close_response: 'cancel',
+    default_response: 'confirm',
   });
-  if (root instanceof Gtk.Window) {
-    dialog.set_transient_for(root);
-  }
+  dialog.add_response('cancel', 'Cancel');
+  dialog.add_response('confirm', confirmLabel);
+  dialog.set_response_appearance('confirm', Adw.ResponseAppearance.SUGGESTED);
+  dialog.set_response_enabled('confirm', initialName.trim().length > 0);
 
-  const box = new Gtk.Box({
-    orientation: Gtk.Orientation.VERTICAL,
-    spacing: 12,
-    margin_top: 18,
-    margin_bottom: 18,
-    margin_start: 18,
-    margin_end: 18,
-  });
-
-  const entry = new Gtk.Entry({
+  const entryGroup = new Adw.PreferencesGroup();
+  const entryRow = new Adw.EntryRow({
+    title: 'Preset Name',
     text: initialName,
-    placeholder_text: 'Preset name',
     activates_default: true,
   });
-  box.append(entry);
+  entryGroup.add(entryRow);
+  dialog.set_extra_child(entryGroup);
 
-  const actions = new Gtk.Box({
-    orientation: Gtk.Orientation.HORIZONTAL,
-    spacing: 8,
-    halign: Gtk.Align.END,
+  entryRow.connect('changed', () => {
+    dialog.set_response_enabled('confirm', entryRow.get_text().trim().length > 0);
   });
 
-  const cancelBtn = new Gtk.Button({ label: 'Cancel' });
-  const confirmBtn = new Gtk.Button({
-    label: confirmLabel,
-    css_classes: ['suggested-action'],
-    sensitive: initialName.trim().length > 0,
-  });
-
-  entry.connect('changed', () => {
-    confirmBtn.set_sensitive(entry.get_text().trim().length > 0);
-  });
-
-  const submit = (): void => {
-    const trimmed = entry.get_text().trim();
-    if (trimmed.length === 0) {
+  dialog.connect('response', (_dlg, responseId: string) => {
+    if (responseId !== 'confirm') {
       return;
     }
-    dialog.close();
-    onConfirm(trimmed);
-  };
+    const trimmed = entryRow.get_text().trim();
+    if (trimmed.length > 0) {
+      onConfirm(trimmed);
+    }
+  });
 
-  cancelBtn.connect('clicked', () => dialog.close());
-  confirmBtn.connect('clicked', submit);
-  entry.connect('activate', submit);
-
-  actions.append(cancelBtn);
-  actions.append(confirmBtn);
-  box.append(actions);
-  dialog.set_child(box);
-  dialog.present();
-  entry.grab_focus();
+  dialog.present(anchor);
+  entryRow.grab_focus();
 }
 
 export async function readActivePostProcessConfig(
@@ -491,10 +463,10 @@ export function buildPostProcessPage(
   const promptTextView = new Gtk.TextView({
     buffer: promptBuffer,
     wrap_mode: Gtk.WrapMode.WORD_CHAR,
-    top_margin: 8,
-    bottom_margin: 8,
-    left_margin: 10,
-    right_margin: 10,
+    top_margin: 10,
+    bottom_margin: 10,
+    left_margin: 12,
+    right_margin: 12,
   });
 
   const promptScrolled = new Gtk.ScrolledWindow({
@@ -502,26 +474,33 @@ export function buildPostProcessPage(
     max_content_height: 260,
     vexpand: true,
     hexpand: true,
-    has_frame: true,
+    has_frame: false,
     child: promptTextView,
   });
 
+  const promptCard = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    overflow: Gtk.Overflow.HIDDEN,
+    css_classes: ['card'],
+  });
+  promptCard.append(promptScrolled);
+
   const promptEditorBox = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL,
-    spacing: 6,
-    margin_top: 8,
-    margin_bottom: 8,
+    spacing: 8,
+    margin_top: 10,
+    margin_bottom: 12,
     margin_start: 12,
     margin_end: 12,
   });
   promptEditorBox.append(
     new Gtk.Label({
-      label: 'System Prompt Text',
+      label: 'System Prompt',
       xalign: 0,
-      css_classes: ['caption-heading', 'dim-label'],
+      css_classes: ['heading'],
     }),
   );
-  promptEditorBox.append(promptScrolled);
+  promptEditorBox.append(promptCard);
 
   const promptEditorRow = new Adw.PreferencesRow({
     activatable: false,
@@ -546,21 +525,28 @@ export function buildPostProcessPage(
     );
   };
 
-  const syncPromptEditorFromSettings = (): void => {
+  const syncPromptEditorFromSettings = (rebuildModel = true): void => {
+    if (syncingPrompt) {
+      return;
+    }
     syncingPrompt = true;
     try {
       presets = loadPromptPresets(settings);
-      presetRow.set_model(Gtk.StringList.new(presets.map((p) => p.name)));
+      if (rebuildModel) {
+        presetRow.set_model(Gtk.StringList.new(presets.map((p) => p.name)));
+      }
       const selected = getSelectedPreset();
       const idx = presets.findIndex((p) => p.id === selected.id);
-      presetRow.set_selected(idx >= 0 ? idx : 0);
+      if (presetRow.get_selected() !== (idx >= 0 ? idx : 0)) {
+        presetRow.set_selected(idx >= 0 ? idx : 0);
+      }
       promptBuffer.set_text(selected.prompt, -1);
       updatePresetActionButtons();
     } finally {
       syncingPrompt = false;
     }
   };
-  syncPromptEditorFromSettings();
+  syncPromptEditorFromSettings(true);
 
   const persistPresetPrompt = (presetId: string, promptText: string): void => {
     const nextJson = updatePresetPrompt(
@@ -595,11 +581,11 @@ export function buildPostProcessPage(
     if (!chosen) {
       return;
     }
-    if (settings.get_string('postprocess-prompt-id') !== chosen.id) {
-      settings.set_string('postprocess-prompt-id', chosen.id);
-    }
     syncingPrompt = true;
     try {
+      if (settings.get_string('postprocess-prompt-id') !== chosen.id) {
+        settings.set_string('postprocess-prompt-id', chosen.id);
+      }
       promptBuffer.set_text(chosen.prompt, -1);
       updatePresetActionButtons();
     } finally {
@@ -699,10 +685,9 @@ export function buildPostProcessPage(
     syncPromptEditorFromSettings();
   });
 
-  const promptIdChangedId = settings.connect(
-    'changed::postprocess-prompt-id',
-    syncPromptEditorFromSettings,
-  );
+  const promptIdChangedId = settings.connect('changed::postprocess-prompt-id', () => {
+    syncPromptEditorFromSettings(false);
+  });
   registerCleanup(() => {
     settings.disconnect(promptIdChangedId);
   });
