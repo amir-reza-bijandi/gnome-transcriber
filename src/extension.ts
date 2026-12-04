@@ -17,7 +17,6 @@ import type {
   LanguageMode,
   PillPosition,
   PostProcessProvider,
-  PromptPreset,
   SessionState,
   ThinkingLevel,
 } from './core/types.js';
@@ -26,9 +25,10 @@ import { HotkeyManager } from './platform/hotkeys.js';
 import { WaylandOutputSink } from './platform/output.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import {
+  cyclePromptPreset,
   DEFAULT_BASE_URLS,
-  DEFAULT_PROMPT_PRESETS,
   PostProcessor,
+  resolveActiveSystemPrompt,
   type PostProcessConfig,
 } from './postprocess/index.js';
 import { SecretStore } from './postprocess/secrets.js';
@@ -49,65 +49,6 @@ function isValidThinkingLevel(value: string): value is ThinkingLevel {
     value === 'medium' ||
     value === 'high'
   );
-}
-
-function parseCustomPresets(rawJson: string): PromptPreset[] {
-  try {
-    const parsed: unknown = JSON.parse(rawJson);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    const result: PromptPreset[] = [];
-    for (const item of parsed) {
-      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-        continue;
-      }
-      const rec = item as Record<string, unknown>;
-      if (
-        typeof rec.id === 'string' &&
-        rec.id.trim().length > 0 &&
-        typeof rec.name === 'string' &&
-        rec.name.trim().length > 0 &&
-        typeof rec.prompt === 'string'
-      ) {
-        result.push({
-          id: rec.id,
-          name: rec.name,
-          prompt: rec.prompt,
-          builtIn: rec.builtIn === true,
-        });
-      }
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
-
-function resolveActiveSystemPrompt(settings: Gio.Settings): string {
-  const custom = parseCustomPresets(settings.get_string('postprocess-prompts-json'));
-  const customById = new Map<string, PromptPreset>(custom.map((preset) => [preset.id, preset]));
-
-  const merged: PromptPreset[] = DEFAULT_PROMPT_PRESETS.map((builtIn) => {
-    const override = customById.get(builtIn.id);
-    if (override) {
-      customById.delete(builtIn.id);
-      return {
-        ...builtIn,
-        prompt: override.prompt,
-        builtIn: true,
-      };
-    }
-    return { ...builtIn };
-  });
-
-  for (const extra of customById.values()) {
-    merged.push(extra);
-  }
-
-  const activeId = settings.get_string('postprocess-prompt-id');
-  const match = merged.find((preset) => preset.id === activeId) ?? merged[0];
-  return match?.prompt ?? DEFAULT_PROMPT_PRESETS[0]!.prompt;
 }
 
 export default class TranscriberExtension extends Extension {
@@ -194,6 +135,9 @@ export default class TranscriberExtension extends Extension {
       onCancel: () => {
         this.sessionController?.cancel();
       },
+      onCyclePreset: () => {
+        this.cyclePostProcessPreset();
+      },
     });
 
     this.controllerUnsubs.push(
@@ -206,10 +150,17 @@ export default class TranscriberExtension extends Extension {
       this.sessionController.onPartialText((partial) => {
         this.pill?.setLiveText(partial.committed, partial.draft);
       }),
-      this.sessionController.onError((message) => {
+      this.sessionController.onError((message, code) => {
         this.lastErrorMessage = message;
         if (this.sessionController?.getState() === 'IDLE') {
           this.pill?.setState('ERROR', message);
+        }
+        if (
+          code === 'no_language_pack' ||
+          code === 'pack_not_installed' ||
+          code === 'vad_not_installed'
+        ) {
+          Main.notify('Transcriber', message);
         }
       }),
     );
@@ -296,6 +247,12 @@ export default class TranscriberExtension extends Extension {
       settings.connect('changed::panel-indicator-enabled', () => {
         this.syncPanelIndicator();
       }),
+      settings.connect('changed::panel-indicator-box', () => {
+        this.repositionPanelIndicator();
+      }),
+      settings.connect('changed::panel-indicator-offset', () => {
+        this.repositionPanelIndicator();
+      }),
       settings.connect('changed::active-language-pack', () => {
         this.sendLoadModels();
       }),
@@ -334,12 +291,45 @@ export default class TranscriberExtension extends Extension {
         getInstalledPacks: () => this.getInstalledPacks(),
         getRecentHistory: () => this.getRecentHistory(),
       });
-      Main.panel.addToStatusArea(this.uuid, indicator, 1, 'right');
+      const rawBox = this.settings.get_string('panel-indicator-box');
+      const box = rawBox === 'left' || rawBox === 'center' ? rawBox : 'right';
+      const offset = Math.max(0, this.settings.get_int('panel-indicator-offset'));
+      Main.panel.addToStatusArea(this.uuid, indicator, offset, box);
       indicator.setState(this.sessionController?.getState() ?? 'IDLE');
       this.panelIndicator = indicator;
     } else if (!enabled && this.panelIndicator) {
       this.panelIndicator.destroy();
       this.panelIndicator = null;
+    }
+  }
+
+  private repositionPanelIndicator(): void {
+    if (this.panelIndicator) {
+      this.panelIndicator.destroy();
+      this.panelIndicator = null;
+    }
+    this.syncPanelIndicator();
+  }
+
+  private cyclePostProcessPreset(): void {
+    if (!this.settings) {
+      return;
+    }
+    const rawJson = this.settings.get_string('postprocess-prompts-json');
+    const currentId = this.settings.get_string('postprocess-prompt-id');
+    const nextPreset = cyclePromptPreset(rawJson, currentId);
+    this.settings.set_string('postprocess-prompt-id', nextPreset.id);
+
+    const icon = Gio.ThemedIcon.new('document-edit-symbolic');
+    const label = `Preset: ${nextPreset.name}`;
+    const osd = Main.osdWindowManager as {
+      show?: (monitorIndex: number, icon: Gio.Icon, label: string) => void;
+      showAll?: (icon: Gio.Icon, label: string) => void;
+    };
+    if (typeof osd?.show === 'function') {
+      osd.show(Main.layoutManager.focusIndex, icon, label);
+    } else if (typeof osd?.showAll === 'function') {
+      osd.showAll(icon, label);
     }
   }
 
@@ -407,6 +397,7 @@ export default class TranscriberExtension extends Extension {
       languageMode: this.readLanguageMode(),
       activeLanguagePack: settings.get_string('active-language-pack'),
       installedLanguagePacks: this.getInstalledPacks(),
+      vadInstalled: Boolean(this.downloader?.isVadInstalled()),
       postProcessEnabled: settings.get_boolean('postprocess-enabled'),
       postProcessFallbackToRaw: settings.get_boolean('postprocess-fallback-raw'),
     };
@@ -427,7 +418,10 @@ export default class TranscriberExtension extends Extension {
       apiKey,
       model: settings.get_string('postprocess-model'),
       thinkingLevel,
-      systemPrompt: resolveActiveSystemPrompt(settings),
+      systemPrompt: resolveActiveSystemPrompt(
+        settings.get_string('postprocess-prompts-json'),
+        settings.get_string('postprocess-prompt-id'),
+      ),
       timeoutSec: settings.get_int('postprocess-timeout-sec'),
     };
   }

@@ -46,10 +46,12 @@ impl BarMeter {
             let norm_pos = (i as f32 / (BAR_COUNT - 1) as f32) * 2.0 - 1.0; // -1.0..=1.0
             let weight = 1.05 - 0.30 * norm_pos * norm_pos;
 
-            let scaled = if slice_rms <= 1e-5 {
+            let scaled = if slice_rms <= 0.002 {
                 0.0
             } else {
-                (slice_rms * 2.6 * weight).powf(0.75).clamp(0.0, 1.0)
+                ((slice_rms - 0.002) * 2.2 * weight)
+                    .powf(0.75)
+                    .clamp(0.0, 1.0)
             };
 
             let alpha = if scaled >= *bar { 0.65 } else { 0.35 };

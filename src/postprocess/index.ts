@@ -2,6 +2,16 @@ import { buildAnthropicRequest, parseAnthropicResponse } from './anthropic.js';
 import { buildGeminiRequest, buildGeminiThinkingConfig, parseGeminiResponse } from './gemini.js';
 import { buildOpenAiRequest, parseOpenAiResponse } from './openai.js';
 import {
+  addCustomPreset,
+  cyclePromptPreset,
+  deleteCustomPreset,
+  mergePromptPresets,
+  parseCustomPresets,
+  renameCustomPreset,
+  resolveActiveSystemPrompt,
+  updatePresetPrompt,
+} from './presets.js';
+import {
   DEFAULT_BASE_URLS,
   DEFAULT_PROMPT_PRESETS,
   normalizeBaseUrl,
@@ -19,17 +29,25 @@ import {
 } from './types.js';
 
 export {
+  addCustomPreset,
   buildAnthropicRequest,
   buildGeminiRequest,
   buildGeminiThinkingConfig,
   buildOpenAiRequest,
+  cyclePromptPreset,
   DEFAULT_BASE_URLS,
   DEFAULT_PROMPT_PRESETS,
+  deleteCustomPreset,
+  mergePromptPresets,
   normalizeBaseUrl,
   parseAnthropicResponse,
+  parseCustomPresets,
   parseGeminiResponse,
   parseOpenAiResponse,
   PostProcessError,
+  renameCustomPreset,
+  resolveActiveSystemPrompt,
+  updatePresetPrompt,
   type HttpClient,
   type HttpRequest,
   type HttpResponse,

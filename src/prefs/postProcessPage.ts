@@ -4,8 +4,14 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import type { PostProcessProvider, PromptPreset, ThinkingLevel } from '../core/types.js';
 import {
+  addCustomPreset,
   DEFAULT_BASE_URLS,
   DEFAULT_PROMPT_PRESETS,
+  deleteCustomPreset,
+  mergePromptPresets,
+  renameCustomPreset,
+  resolveActiveSystemPrompt,
+  updatePresetPrompt,
   type PostProcessCancellable,
   type PostProcessConfig,
   type PostProcessor,
@@ -56,68 +62,87 @@ function isValidThinkingLevel(value: string): value is ThinkingLevel {
   );
 }
 
-function parseCustomPresets(rawJson: string): PromptPreset[] {
-  try {
-    const parsed: unknown = JSON.parse(rawJson);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    const result: PromptPreset[] = [];
-    for (const item of parsed) {
-      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-        continue;
-      }
-      const rec = item as Record<string, unknown>;
-      if (
-        typeof rec.id === 'string' &&
-        rec.id.trim().length > 0 &&
-        typeof rec.name === 'string' &&
-        rec.name.trim().length > 0 &&
-        typeof rec.prompt === 'string'
-      ) {
-        result.push({
-          id: rec.id,
-          name: rec.name,
-          prompt: rec.prompt,
-          builtIn: rec.builtIn === true,
-        });
-      }
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
-
 export function loadPromptPresets(settings: Gio.Settings): PromptPreset[] {
-  const custom = parseCustomPresets(settings.get_string('postprocess-prompts-json'));
-  const customById = new Map<string, PromptPreset>(custom.map((preset) => [preset.id, preset]));
-
-  const merged: PromptPreset[] = DEFAULT_PROMPT_PRESETS.map((builtIn) => {
-    const override = customById.get(builtIn.id);
-    if (override) {
-      customById.delete(builtIn.id);
-      return {
-        ...builtIn,
-        prompt: override.prompt,
-        builtIn: true,
-      };
-    }
-    return { ...builtIn };
-  });
-
-  for (const extra of customById.values()) {
-    merged.push(extra);
-  }
-
-  return merged;
+  return mergePromptPresets(settings.get_string('postprocess-prompts-json'));
 }
 
 export function getActiveSystemPrompt(settings: Gio.Settings): string {
-  const presets = loadPromptPresets(settings);
-  const activeId = settings.get_string('postprocess-prompt-id');
-  const match = presets.find((p) => p.id === activeId) ?? presets[0];
-  return match?.prompt ?? DEFAULT_PROMPT_PRESETS[0]!.prompt;
+  return resolveActiveSystemPrompt(
+    settings.get_string('postprocess-prompts-json'),
+    settings.get_string('postprocess-prompt-id'),
+  );
+}
+
+function promptForPresetName(
+  anchor: Gtk.Widget,
+  title: string,
+  initialName: string,
+  confirmLabel: string,
+  onConfirm: (name: string) => void,
+): void {
+  const root = anchor.get_root();
+  const dialog = new Gtk.Window({
+    title,
+    modal: true,
+    resizable: false,
+    default_width: 360,
+  });
+  if (root instanceof Gtk.Window) {
+    dialog.set_transient_for(root);
+  }
+
+  const box = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    spacing: 12,
+    margin_top: 18,
+    margin_bottom: 18,
+    margin_start: 18,
+    margin_end: 18,
+  });
+
+  const entry = new Gtk.Entry({
+    text: initialName,
+    placeholder_text: 'Preset name',
+    activates_default: true,
+  });
+  box.append(entry);
+
+  const actions = new Gtk.Box({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    spacing: 8,
+    halign: Gtk.Align.END,
+  });
+
+  const cancelBtn = new Gtk.Button({ label: 'Cancel' });
+  const confirmBtn = new Gtk.Button({
+    label: confirmLabel,
+    css_classes: ['suggested-action'],
+    sensitive: initialName.trim().length > 0,
+  });
+
+  entry.connect('changed', () => {
+    confirmBtn.set_sensitive(entry.get_text().trim().length > 0);
+  });
+
+  const submit = (): void => {
+    const trimmed = entry.get_text().trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    dialog.close();
+    onConfirm(trimmed);
+  };
+
+  cancelBtn.connect('clicked', () => dialog.close());
+  confirmBtn.connect('clicked', submit);
+  entry.connect('activate', submit);
+
+  actions.append(cancelBtn);
+  actions.append(confirmBtn);
+  box.append(actions);
+  dialog.set_child(box);
+  dialog.present();
+  entry.grab_focus();
 }
 
 export async function readActivePostProcessConfig(
@@ -427,12 +452,40 @@ export function buildPostProcessPage(
     model: Gtk.StringList.new(presets.map((p) => p.name)),
   });
 
+  const addPresetBtn = new Gtk.Button({
+    icon_name: 'list-add-symbolic',
+    tooltip_text: 'Create new preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  const renamePresetBtn = new Gtk.Button({
+    icon_name: 'document-edit-symbolic',
+    tooltip_text: 'Rename custom preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  const deletePresetBtn = new Gtk.Button({
+    icon_name: 'user-trash-symbolic',
+    tooltip_text: 'Delete custom preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['destructive-action', 'flat'],
+  });
   const resetPresetBtn = new Gtk.Button({
     label: 'Reset Preset',
     valign: Gtk.Align.CENTER,
     css_classes: ['flat'],
   });
-  promptGroup.set_header_suffix(resetPresetBtn);
+
+  const presetActionsBox = new Gtk.Box({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    spacing: 4,
+    valign: Gtk.Align.CENTER,
+  });
+  presetActionsBox.append(addPresetBtn);
+  presetActionsBox.append(renamePresetBtn);
+  presetActionsBox.append(deletePresetBtn);
+  presetActionsBox.append(resetPresetBtn);
+  promptGroup.set_header_suffix(presetActionsBox);
 
   const promptBuffer = new Gtk.TextBuffer();
   const promptTextView = new Gtk.TextView({
@@ -482,9 +535,12 @@ export function buildPostProcessPage(
     return presets.find((p) => p.id === activeId) ?? presets[0]!;
   };
 
-  const updateResetButtonVisibility = (): void => {
+  const updatePresetActionButtons = (): void => {
     const selected = getSelectedPreset();
     const builtInDefault = DEFAULT_PROMPT_PRESETS.find((p) => p.id === selected.id);
+    const isCustom = !builtInDefault;
+    renamePresetBtn.set_visible(isCustom);
+    deletePresetBtn.set_visible(isCustom);
     resetPresetBtn.set_visible(
       builtInDefault !== undefined && selected.prompt !== builtInDefault.prompt,
     );
@@ -494,11 +550,12 @@ export function buildPostProcessPage(
     syncingPrompt = true;
     try {
       presets = loadPromptPresets(settings);
+      presetRow.set_model(Gtk.StringList.new(presets.map((p) => p.name)));
       const selected = getSelectedPreset();
       const idx = presets.findIndex((p) => p.id === selected.id);
       presetRow.set_selected(idx >= 0 ? idx : 0);
       promptBuffer.set_text(selected.prompt, -1);
-      updateResetButtonVisibility();
+      updatePresetActionButtons();
     } finally {
       syncingPrompt = false;
     }
@@ -506,31 +563,14 @@ export function buildPostProcessPage(
   syncPromptEditorFromSettings();
 
   const persistPresetPrompt = (presetId: string, promptText: string): void => {
-    const existing = parseCustomPresets(settings.get_string('postprocess-prompts-json'));
-    const builtIn = DEFAULT_PROMPT_PRESETS.find((p) => p.id === presetId);
-    const filtered = existing.filter((p) => p.id !== presetId);
-
-    if (builtIn) {
-      if (promptText !== builtIn.prompt) {
-        filtered.push({
-          id: builtIn.id,
-          name: builtIn.name,
-          prompt: promptText,
-          builtIn: true,
-        });
-      }
-    } else {
-      const current = presets.find((p) => p.id === presetId);
-      filtered.push({
-        id: presetId,
-        name: current?.name ?? presetId,
-        prompt: promptText,
-      });
-    }
-
-    settings.set_string('postprocess-prompts-json', JSON.stringify(filtered));
+    const nextJson = updatePresetPrompt(
+      settings.get_string('postprocess-prompts-json'),
+      presetId,
+      promptText,
+    );
+    settings.set_string('postprocess-prompts-json', nextJson);
     presets = loadPromptPresets(settings);
-    updateResetButtonVisibility();
+    updatePresetActionButtons();
   };
 
   const flushPendingPrompt = (): void => {
@@ -561,7 +601,7 @@ export function buildPostProcessPage(
     syncingPrompt = true;
     try {
       promptBuffer.set_text(chosen.prompt, -1);
-      updateResetButtonVisibility();
+      updatePresetActionButtons();
     } finally {
       syncingPrompt = false;
     }
@@ -586,6 +626,62 @@ export function buildPostProcessPage(
       flushPendingPrompt();
       return GLib.SOURCE_REMOVE;
     });
+  });
+
+  addPresetBtn.connect('clicked', () => {
+    flushPendingPrompt();
+    const currentPrompt = promptBuffer.get_text(
+      promptBuffer.get_start_iter(),
+      promptBuffer.get_end_iter(),
+      true,
+    );
+    promptForPresetName(presetRow, 'New Prompt Preset', '', 'Create', (name) => {
+      const { nextJson, created } = addCustomPreset(
+        settings.get_string('postprocess-prompts-json'),
+        name,
+        currentPrompt,
+      );
+      settings.set_string('postprocess-prompts-json', nextJson);
+      settings.set_string('postprocess-prompt-id', created.id);
+      syncPromptEditorFromSettings();
+    });
+  });
+
+  renamePresetBtn.connect('clicked', () => {
+    flushPendingPrompt();
+    const selected = getSelectedPreset();
+    if (DEFAULT_PROMPT_PRESETS.some((p) => p.id === selected.id)) {
+      return;
+    }
+    promptForPresetName(presetRow, 'Rename Prompt Preset', selected.name, 'Rename', (name) => {
+      const nextJson = renameCustomPreset(
+        settings.get_string('postprocess-prompts-json'),
+        selected.id,
+        name,
+      );
+      settings.set_string('postprocess-prompts-json', nextJson);
+      syncPromptEditorFromSettings();
+    });
+  });
+
+  deletePresetBtn.connect('clicked', () => {
+    pendingPromptSave = null;
+    if (promptSaveTimeoutId !== null) {
+      GLib.source_remove(promptSaveTimeoutId);
+      promptSaveTimeoutId = null;
+    }
+    const selected = getSelectedPreset();
+    if (DEFAULT_PROMPT_PRESETS.some((p) => p.id === selected.id)) {
+      return;
+    }
+    const { nextJson, nextActiveId } = deleteCustomPreset(
+      settings.get_string('postprocess-prompts-json'),
+      selected.id,
+      settings.get_string('postprocess-prompt-id'),
+    );
+    settings.set_string('postprocess-prompts-json', nextJson);
+    settings.set_string('postprocess-prompt-id', nextActiveId);
+    syncPromptEditorFromSettings();
   });
 
   resetPresetBtn.connect('clicked', () => {

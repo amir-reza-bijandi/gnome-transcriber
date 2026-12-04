@@ -20,6 +20,12 @@
       <description>Optional keybinding to trigger dictation with post-processing inverted for that run.</description>
     </key>
 
+    <key name="cycle-preset-hotkey" type="as">
+      <default>[]</default>
+      <summary>Switch post-processing preset hotkey</summary>
+      <description>Optional keybinding to cycle through post-processing prompt presets and show an OSD.</description>
+    </key>
+
     <key name="activation-mode" type="s">
       <choices>
         <choice value="toggle"/>
@@ -87,6 +93,24 @@
       <default>true</default>
       <summary>Top panel indicator</summary>
       <description>Show the Transcriber status icon and quick menu in the GNOME Shell top bar.</description>
+    </key>
+
+    <key name="panel-indicator-box" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="center"/>
+        <choice value="right"/>
+      </choices>
+      <default>'right'</default>
+      <summary>Top panel box alignment</summary>
+      <description>Which section of the GNOME Shell top bar holds the Transcriber indicator.</description>
+    </key>
+
+    <key name="panel-indicator-offset" type="i">
+      <range min="0" max="30"/>
+      <default>1</default>
+      <summary>Top panel position offset</summary>
+      <description>Order index within the selected top bar section (0 = leftmost).</description>
     </key>
 
     <key name="max-recording-seconds" type="i">

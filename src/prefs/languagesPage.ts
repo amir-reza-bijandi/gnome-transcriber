@@ -63,6 +63,18 @@ export function buildLanguagesPage(
     model: Gtk.StringList.new(LANGUAGE_MODES.map((m) => m.label)),
   });
 
+  const lidWarningBanner = new Adw.Banner({
+    title:
+      'Auto-Detect requires the tinylid Language Identifier (~3.9 MiB). Download it below to enable automatic switching.',
+    button_label: 'Download tinylid',
+    revealed: false,
+  });
+
+  const syncLidWarning = (): void => {
+    const isAuto = settings.get_string('language-mode') === 'auto';
+    lidWarningBanner.set_revealed(isAuto && !downloader.isTinylidInstalled());
+  };
+
   let syncingMode = false;
   const syncModeFromSettings = (): void => {
     syncingMode = true;
@@ -70,6 +82,7 @@ export function buildLanguagesPage(
       const current = settings.get_string('language-mode');
       const idx = LANGUAGE_MODES.findIndex((m) => m.value === current);
       modeRow.set_selected(idx >= 0 ? idx : 0);
+      syncLidWarning();
     } finally {
       syncingMode = false;
     }
@@ -84,6 +97,7 @@ export function buildLanguagesPage(
     if (chosen && settings.get_string('language-mode') !== chosen.value) {
       settings.set_string('language-mode', chosen.value);
     }
+    syncLidWarning();
   });
 
   const modeChangedId = settings.connect('changed::language-mode', syncModeFromSettings);
@@ -92,6 +106,7 @@ export function buildLanguagesPage(
   });
 
   modeGroup.add(modeRow);
+  modeGroup.add(lidWarningBanner);
   page.add(modeGroup);
 
   // --- Automatic Language Detection (tinylid) Group ---
@@ -100,7 +115,7 @@ export function buildLanguagesPage(
     description: 'Optional 3.9 MiB model required only when Auto-Detect mode is enabled.',
   });
 
-  const lidRow = new Adw.ExpanderRow({
+  const lidRow = new Adw.ActionRow({
     title: 'tinylid Language Identifier',
     subtitle: `${formatMiB(TINYLID_META.approxSizeBytes)}`,
   });
@@ -140,7 +155,6 @@ export function buildLanguagesPage(
     visible: false,
     child: lidProgressBar,
   });
-  lidRow.add_row(lidProgressRow);
 
   const lidErrorLabel = new Gtk.Label({
     xalign: 0,
@@ -156,7 +170,6 @@ export function buildLanguagesPage(
     visible: false,
     child: lidErrorLabel,
   });
-  lidRow.add_row(lidErrorRow);
 
   let lidCancellable: Gio.Cancellable | null = null;
 
@@ -168,12 +181,13 @@ export function buildLanguagesPage(
     lidCancelBtn.set_visible(downloading);
     lidDeleteBtn.set_visible(installed && !downloading);
     lidProgressRow.set_visible(downloading);
+    syncLidWarning();
   };
 
   updateLidUi(false);
 
-  lidDownloadBtn.connect('clicked', () => {
-    if (lidCancellable) {
+  const startLidDownload = (): void => {
+    if (lidCancellable || downloader.isTinylidInstalled()) {
       return;
     }
     const cancellable = new Gio.Cancellable();
@@ -183,7 +197,6 @@ export function buildLanguagesPage(
     lidErrorRow.set_visible(false);
     lidProgressBar.set_fraction(0);
     lidProgressBar.set_text('Starting download…');
-    lidRow.set_expanded(true);
     updateLidUi(true);
 
     void downloader
@@ -198,7 +211,6 @@ export function buildLanguagesPage(
         if (disposed) {
           return;
         }
-        lidRow.set_expanded(false);
       })
       .catch((err: unknown) => {
         if (disposed || err instanceof DownloadCancelledError || cancellable.is_cancelled()) {
@@ -206,7 +218,6 @@ export function buildLanguagesPage(
         }
         lidErrorLabel.set_label(err instanceof Error ? err.message : String(err));
         lidErrorRow.set_visible(true);
-        lidRow.set_expanded(true);
       })
       .finally(() => {
         activeDownloads.delete(cancellable);
@@ -217,7 +228,10 @@ export function buildLanguagesPage(
           updateLidUi(false);
         }
       });
-  });
+  };
+
+  lidDownloadBtn.connect('clicked', startLidDownload);
+  lidWarningBanner.connect('button-clicked', startLidDownload);
 
   lidCancelBtn.connect('clicked', () => {
     lidCancellable?.cancel();
@@ -233,6 +247,8 @@ export function buildLanguagesPage(
   });
 
   lidGroup.add(lidRow);
+  lidGroup.add(lidProgressRow);
+  lidGroup.add(lidErrorRow);
   page.add(lidGroup);
 
   // --- tinyasr 12-Pack Catalog Group ---

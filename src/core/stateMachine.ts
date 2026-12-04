@@ -28,6 +28,7 @@ export interface SessionSettings {
   languageMode: LanguageMode;
   activeLanguagePack: string;
   installedLanguagePacks: string[];
+  vadInstalled?: boolean;
   postProcessEnabled: boolean;
   postProcessFallbackToRaw: boolean;
 }
@@ -187,6 +188,40 @@ export class SessionController {
     }
 
     const settings = this.settingsReader.getSessionSettings();
+
+    if (settings.installedLanguagePacks.length === 0) {
+      this.emitError(
+        'No language pack downloaded. Open Preferences → Languages to download one.',
+        'no_language_pack',
+      );
+      this.transitionTo('ERROR');
+      this.transitionTo('IDLE');
+      return;
+    }
+
+    if (settings.vadInstalled === false) {
+      this.emitError(
+        'Speech detector (Silero VAD) is missing. Download a language pack in Preferences → Languages.',
+        'vad_not_installed',
+      );
+      this.transitionTo('ERROR');
+      this.transitionTo('IDLE');
+      return;
+    }
+
+    if (
+      settings.languageMode === 'pinned' &&
+      !settings.installedLanguagePacks.includes(settings.activeLanguagePack)
+    ) {
+      this.emitError(
+        `Language pack "${settings.activeLanguagePack}" is not downloaded. Open Preferences → Languages.`,
+        'pack_not_installed',
+      );
+      this.transitionTo('ERROR');
+      this.transitionTo('IDLE');
+      return;
+    }
+
     const shouldPostProcess = invertPostProcess
       ? !settings.postProcessEnabled
       : settings.postProcessEnabled;

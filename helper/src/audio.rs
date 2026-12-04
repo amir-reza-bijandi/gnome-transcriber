@@ -110,7 +110,7 @@ fn spawn_capture_process(device: Option<&str>) -> Result<Child, String> {
     let target = device.filter(|d| !d.trim().is_empty());
 
     let mut pw = Command::new("pw-record");
-    pw.args(["--format=s16", "--rate=16000", "--channels=1"]);
+    pw.args(["--raw", "--format=s16", "--rate=16000", "--channels=1"]);
     if let Some(dev) = target {
         pw.arg(format!("--target={dev}"));
     }

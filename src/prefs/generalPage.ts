@@ -26,6 +26,14 @@ const PILL_POSITIONS: readonly ChoiceOption<PillPosition>[] = [
   { value: 'hidden', label: 'Hidden' },
 ];
 
+type PanelBox = 'left' | 'center' | 'right';
+
+const PANEL_BOXES: readonly ChoiceOption<PanelBox>[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Center' },
+  { value: 'right', label: 'Right' },
+];
+
 interface MicSource {
   id: string;
   label: string;
@@ -301,6 +309,15 @@ export function buildGeneralPage(
     ),
   );
   shortcutsGroup.add(
+    createShortcutRow(
+      settings,
+      'cycle-preset-hotkey',
+      'Switch Prompt Preset',
+      'Cycle through post-processing prompt presets and show an OSD',
+      registerCleanup,
+    ),
+  );
+  shortcutsGroup.add(
     createChoiceComboRow(
       settings,
       'activation-mode',
@@ -539,6 +556,31 @@ export function buildGeneralPage(
     Gio.SettingsBindFlags.DEFAULT,
   );
   uiGroup.add(panelIndicatorRow);
+
+  uiGroup.add(
+    createChoiceComboRow(
+      settings,
+      'panel-indicator-box',
+      'Top Panel Section',
+      'Which section of the top bar holds the Transcriber icon',
+      PANEL_BOXES,
+      registerCleanup,
+    ),
+  );
+
+  const panelOffsetRow = new Adw.SpinRow({
+    title: 'Top Panel Position Offset',
+    subtitle: 'Order index within the selected top bar section (0 = leftmost)',
+    adjustment: new Gtk.Adjustment({
+      lower: 0,
+      upper: 30,
+      step_increment: 1,
+      page_increment: 5,
+      value: settings.get_int('panel-indicator-offset'),
+    }),
+  });
+  settings.bind('panel-indicator-offset', panelOffsetRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+  uiGroup.add(panelOffsetRow);
 
   page.add(uiGroup);
 

@@ -504,4 +504,30 @@ describe('SessionController', () => {
     });
     expect(updated?.error).toBeUndefined();
   });
+
+  it('emits no_language_pack error and does not start worker when no packs are installed', () => {
+    const h = createHarness({
+      settings: { installedLanguagePacks: [] },
+    });
+
+    h.controller.startRecording();
+
+    expect(h.worker.sent).toEqual([]);
+    expect(h.states).toEqual(['ERROR', 'IDLE']);
+    expect(h.errors).toHaveLength(1);
+    expect(h.errors[0]?.code).toBe('no_language_pack');
+  });
+
+  it('emits vad_not_installed error when Silero VAD is missing', () => {
+    const h = createHarness({
+      settings: { vadInstalled: false },
+    });
+
+    h.controller.startRecording();
+
+    expect(h.worker.sent).toEqual([]);
+    expect(h.states).toEqual(['ERROR', 'IDLE']);
+    expect(h.errors).toHaveLength(1);
+    expect(h.errors[0]?.code).toBe('vad_not_installed');
+  });
 });

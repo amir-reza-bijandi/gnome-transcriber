@@ -12,7 +12,7 @@ const BAR_SMOOTHING_ALPHA = 0.45;
 
 const PILL_BOTTOM_MARGIN = 56;
 const PILL_TOP_MARGIN = 48;
-const ERROR_AUTO_HIDE_MS = 2500;
+const ERROR_AUTO_HIDE_MS = 3500;
 const STATUS_PULSE_INTERVAL_MS = 350;
 const MAX_ERROR_MESSAGE_LENGTH = 96;
 
@@ -110,7 +110,7 @@ export class FloatingPill {
     this.livePreviewEnabled = options.livePreviewEnabled ?? true;
 
     this.container = new St.BoxLayout({
-      style_class: 'transcriber-pill',
+      style_class: 'osd-window transcriber-pill',
       vertical: false,
       reactive: false,
       can_focus: false,

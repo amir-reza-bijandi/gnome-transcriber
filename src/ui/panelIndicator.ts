@@ -80,7 +80,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private _destroyed = false;
 
   constructor(options: PanelIndicatorOptions) {
-    super(0.0, 'Transcriber', false);
+    super(0.5, 'Transcriber', false);
 
     this._settings = options.settings;
     this._onStartRecording = options.onStartRecording;
