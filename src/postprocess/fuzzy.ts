@@ -56,9 +56,9 @@ function scoreCandidate(candidate: string, query: string): number {
 export function filterModels(
   models: readonly ModelOption[],
   query: string,
-  limit = 50,
+  limit = Number.POSITIVE_INFINITY,
 ): { items: ModelOption[]; totalMatches: number } {
-  const effectiveLimit = Math.max(1, Math.floor(limit));
+  const effectiveLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : models.length;
   const normalizedQuery = query.trim().toLowerCase();
 
   if (normalizedQuery.length === 0) {

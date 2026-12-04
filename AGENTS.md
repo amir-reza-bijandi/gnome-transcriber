@@ -28,3 +28,8 @@ Run checks before committing (`lefthook.yml` enforces them on `pre-commit` and `
 - Extension runtime (`extension.ts`) runs inside GNOME Shell (`St`, `Clutter`, `Meta`, `Shell`); preferences (`prefs.ts`) runs in a separate GTK4/Adwaita process (`Gtk`, `Adw`). Keep GTK4/Adw imports confined to `src/prefs.ts` (and its prefs submodules) and Shell/St/Clutter imports confined to `src/extension.ts` (and `src/ui/`, `src/platform/`).
 - Push-to-Talk (`hold` mode) uses `Main.pushModal` to receive Wayland `KEY_RELEASE`; always pair it with a safety timeout (`max-recording-seconds`) and idempotent `Main.popModal` on stop/cancel/destroy, letting window focus settle (`paste-delay-ms`) before synthesizing paste.
 - Store LLM API keys via `libsecret` when available, falling back to `postprocess-api-key-fallback` only when the keyring is unavailable.
+
+## UI & Adwaita Design Rule
+
+- **Stick to GNOME HIG / Libadwaita defaults** in Preferences (`src/prefs/`) and the Top Panel indicator menu (`src/ui/panelIndicator.ts`): use standard `Adw.PreferencesGroup`, `Adw.ActionRow`, `Adw.ComboRow`, `Adw.EntryRow`, `Adw.SwitchRow`, `Adw.SpinRow`, `Adw.Dialog`, and `.boxed-list`/`.card` containers cleanly without nesting extra boxes/frames or drifting into custom GTK4 styling.
+- **Exception**: the floating OSD pill (`src/ui/pill.ts`, `stylesheet.css`) is a GNOME Shell overlay and may use custom Shell CSS.

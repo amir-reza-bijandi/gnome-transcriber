@@ -497,16 +497,16 @@ export function buildGeneralPage(
 
   page.add(outputGroup);
 
-  // --- Overlay & Panel ---
-  const uiGroup = new Adw.PreferencesGroup({
-    title: 'Overlay & Panel',
+  // --- Floating Pill ---
+  const pillGroup = new Adw.PreferencesGroup({
+    title: 'Floating Pill',
   });
 
-  uiGroup.add(
+  pillGroup.add(
     createChoiceComboRow(
       settings,
       'pill-position',
-      'Floating Pill Position',
+      'Position',
       undefined,
       PILL_POSITIONS,
       registerCleanup,
@@ -514,10 +514,10 @@ export function buildGeneralPage(
   );
 
   const livePreviewRow = new Adw.SwitchRow({
-    title: 'Live Pill Text Preview',
+    title: 'Live Text Preview',
   });
   settings.bind('live-preview-enabled', livePreviewRow, 'active', Gio.SettingsBindFlags.DEFAULT);
-  uiGroup.add(livePreviewRow);
+  pillGroup.add(livePreviewRow);
 
   const previewMaxLinesRow = new Adw.SpinRow({
     title: 'Live Preview Max Lines',
@@ -535,10 +535,17 @@ export function buildGeneralPage(
     'value',
     Gio.SettingsBindFlags.DEFAULT,
   );
-  uiGroup.add(previewMaxLinesRow);
+  pillGroup.add(previewMaxLinesRow);
+
+  page.add(pillGroup);
+
+  // --- Top Panel Indicator ---
+  const panelGroup = new Adw.PreferencesGroup({
+    title: 'Top Panel Indicator',
+  });
 
   const panelIndicatorRow = new Adw.SwitchRow({
-    title: 'Top Panel Indicator',
+    title: 'Show Top Panel Indicator',
   });
   settings.bind(
     'panel-indicator-enabled',
@@ -546,13 +553,13 @@ export function buildGeneralPage(
     'active',
     Gio.SettingsBindFlags.DEFAULT,
   );
-  uiGroup.add(panelIndicatorRow);
+  panelGroup.add(panelIndicatorRow);
 
-  uiGroup.add(
+  panelGroup.add(
     createChoiceComboRow(
       settings,
       'panel-indicator-box',
-      'Top Panel Section',
+      'Panel Section',
       undefined,
       PANEL_BOXES,
       registerCleanup,
@@ -560,7 +567,7 @@ export function buildGeneralPage(
   );
 
   const panelOffsetRow = new Adw.SpinRow({
-    title: 'Top Panel Position Offset',
+    title: 'Position Offset',
     subtitle: '0 = leftmost',
     adjustment: new Gtk.Adjustment({
       lower: 0,
@@ -571,9 +578,9 @@ export function buildGeneralPage(
     }),
   });
   settings.bind('panel-indicator-offset', panelOffsetRow, 'value', Gio.SettingsBindFlags.DEFAULT);
-  uiGroup.add(panelOffsetRow);
+  panelGroup.add(panelOffsetRow);
 
-  page.add(uiGroup);
+  page.add(panelGroup);
 
   return page;
 }

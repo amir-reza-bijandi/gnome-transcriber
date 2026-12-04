@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { filterModels, type ModelOption } from '../../src/postprocess/index.js';
 
 describe('filterModels', () => {
-  it('caps empty-query results to limit (default 50) while reporting totalMatches', () => {
+  it('returns all models by default and respects an explicit limit', () => {
     const models: ModelOption[] = Array.from({ length: 120 }, (_, i) => ({
       id: `model-${String(i).padStart(3, '0')}`,
     }));
-    const result = filterModels(models, '');
-    expect(result.items).toHaveLength(50);
-    expect(result.totalMatches).toBe(120);
-    expect(result.items[0]?.id).toBe('model-000');
-    expect(result.items[49]?.id).toBe('model-049');
+    const allResult = filterModels(models, '');
+    expect(allResult.items).toHaveLength(120);
+    expect(allResult.totalMatches).toBe(120);
+
+    const cappedResult = filterModels(models, '', 50);
+    expect(cappedResult.items).toHaveLength(50);
+    expect(cappedResult.totalMatches).toBe(120);
+    expect(cappedResult.items[0]?.id).toBe('model-000');
+    expect(cappedResult.items[49]?.id).toBe('model-049');
   });
 
   it('ranks prefix > substring > fuzzy subsequence matches', () => {

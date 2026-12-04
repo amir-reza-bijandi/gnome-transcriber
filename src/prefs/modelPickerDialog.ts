@@ -9,8 +9,6 @@ import {
   type PostProcessor,
 } from '../postprocess/index.js';
 
-const MAX_VISIBLE_MODELS = 50;
-
 export interface ModelPickerDialogOptions {
   anchor: Gtk.Widget;
   config: ModelListConfig;
@@ -82,11 +80,20 @@ export function openModelPickerDialog(options: ModelPickerDialogOptions): void {
     hscrollbar_policy: Gtk.PolicyType.NEVER,
     vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
     max_content_height: 320,
-    vexpand: true,
+    propagate_natural_height: true,
     hexpand: true,
     child: listBox,
   });
-  contentBox.append(scrolled);
+
+  const listFrame = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    overflow: Gtk.Overflow.HIDDEN,
+    valign: Gtk.Align.START,
+    hexpand: true,
+    css_classes: ['card'],
+  });
+  listFrame.append(scrolled);
+  contentBox.append(listFrame);
 
   toolbarView.set_content(contentBox);
   dialog.set_child(toolbarView);
@@ -131,15 +138,11 @@ export function openModelPickerDialog(options: ModelPickerDialogOptions): void {
     }
 
     const query = searchEntry.get_text();
-    const { items, totalMatches } = filterModels(allModels, query, MAX_VISIBLE_MODELS);
+    const { items, totalMatches } = filterModels(allModels, query);
 
     if (lastError === null) {
       if (allModels.length === 0) {
         statusLabel.set_label('No models returned by provider.');
-      } else if (totalMatches > items.length) {
-        statusLabel.set_label(
-          `Showing ${items.length} of ${totalMatches} matching models (${allModels.length} total). Refine search to narrow results.`,
-        );
       } else if (query.trim().length > 0) {
         statusLabel.set_label(`${totalMatches} matching model${totalMatches === 1 ? '' : 's'}`);
       } else {

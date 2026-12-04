@@ -233,6 +233,15 @@ export function buildPostProcessPage(
     flushPromptSave?.();
   });
 
+  // --- Master Switch Group ---
+  const enableGroup = new Adw.PreferencesGroup();
+  const enableRow = new Adw.SwitchRow({
+    title: 'Enable Post-Processing',
+  });
+  settings.bind('postprocess-enabled', enableRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+  enableGroup.add(enableRow);
+  page.add(enableGroup);
+
   // --- LLM Provider Group ---
   const providerGroup = new Adw.PreferencesGroup({
     title: 'LLM Provider',
@@ -267,12 +276,6 @@ export function buildPostProcessPage(
   providerPresetActionsBox.append(deleteProviderPresetBtn);
   providerGroup.set_header_suffix(providerPresetActionsBox);
 
-  const enableRow = new Adw.SwitchRow({
-    title: 'Enable Post-Processing',
-  });
-  settings.bind('postprocess-enabled', enableRow, 'active', Gio.SettingsBindFlags.DEFAULT);
-  providerGroup.add(enableRow);
-
   const loadProviderPresets = (): ProviderPreset[] =>
     ensureProviderPresets(
       settings.get_string('postprocess-provider-presets-json'),
@@ -289,7 +292,7 @@ export function buildPostProcessPage(
     );
 
   const providerPresetRow = new Adw.ComboRow({
-    title: 'Presets',
+    title: 'Preset',
     model: Gtk.StringList.new(providerPresets.map((p) => p.name)),
   });
 
@@ -623,12 +626,30 @@ export function buildPostProcessPage(
     settings.disconnect(providerPresetIdChangedId);
   });
 
+  const testRow = new Adw.ActionRow({ use_markup: false });
+  testRow.set_title('Connection Test');
+
+  const testSpinner = new Gtk.Spinner({
+    valign: Gtk.Align.CENTER,
+    visible: false,
+  });
+
+  const testButton = new Gtk.Button({
+    label: 'Test',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['suggested-action'],
+  });
+
+  testRow.add_suffix(testSpinner);
+  testRow.add_suffix(testButton);
+
   providerGroup.add(providerPresetRow);
   providerGroup.add(providerRow);
   providerGroup.add(baseUrlRow);
   providerGroup.add(apiKeyRow);
   providerGroup.add(modelRow);
   providerGroup.add(thinkingRow);
+  providerGroup.add(testRow);
   page.add(providerGroup);
 
   // --- Prompt Group ---
@@ -639,7 +660,7 @@ export function buildPostProcessPage(
   let presets = loadPromptPresets(settings);
 
   const presetRow = new Adw.ComboRow({
-    title: 'Presets',
+    title: 'Preset',
     model: Gtk.StringList.new(presets.map((p) => p.name)),
   });
 
@@ -682,10 +703,11 @@ export function buildPostProcessPage(
   const promptTextView = new Gtk.TextView({
     buffer: promptBuffer,
     wrap_mode: Gtk.WrapMode.WORD_CHAR,
-    top_margin: 10,
-    bottom_margin: 10,
+    top_margin: 12,
+    bottom_margin: 12,
     left_margin: 12,
     right_margin: 12,
+    css_classes: ['inline'],
   });
 
   const promptScrolled = new Gtk.ScrolledWindow({
@@ -697,20 +719,11 @@ export function buildPostProcessPage(
     child: promptTextView,
   });
 
-  const promptCard = new Gtk.Box({
-    orientation: Gtk.Orientation.VERTICAL,
-    overflow: Gtk.Overflow.HIDDEN,
-    margin_top: 10,
-    margin_bottom: 10,
-    margin_start: 12,
-    margin_end: 12,
-    css_classes: ['card'],
-  });
-  promptCard.append(promptScrolled);
-
   const promptEditorRow = new Adw.PreferencesRow({
     activatable: false,
-    child: promptCard,
+    focusable: false,
+    overflow: Gtk.Overflow.HIDDEN,
+    child: promptScrolled,
   });
 
   let syncingPrompt = false;
@@ -926,23 +939,6 @@ export function buildPostProcessPage(
   settings.bind('postprocess-fallback-raw', fallbackRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   reliabilityGroup.add(fallbackRow);
 
-  const testRow = new Adw.ActionRow({ use_markup: false });
-  testRow.set_title('Connection Test');
-
-  const testSpinner = new Gtk.Spinner({
-    valign: Gtk.Align.CENTER,
-    visible: false,
-  });
-
-  const testButton = new Gtk.Button({
-    label: 'Test',
-    valign: Gtk.Align.CENTER,
-    css_classes: ['suggested-action'],
-  });
-
-  testRow.add_suffix(testSpinner);
-  testRow.add_suffix(testButton);
-
   testButton.connect('clicked', () => {
     flushPendingApiKeySave();
     testCancellable?.cancel();
@@ -997,7 +993,6 @@ export function buildPostProcessPage(
       });
   });
 
-  reliabilityGroup.add(testRow);
   page.add(reliabilityGroup);
 
   return page;
