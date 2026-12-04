@@ -180,14 +180,23 @@ impl<'m> RecorderState<'m> {
         }
     }
 
-    pub fn into_recording(self) -> FinishedRecording {
+    pub fn into_recording(mut self) -> FinishedRecording {
         let duration_ms = ((self.pcm.len() as u64) * 1000) / u64::from(tinyasr::SAMPLE_RATE);
+        let streamed_text = self.session.take().map(|mut session| {
+            for ev in session.finish() {
+                if let tinyasr::Event::Commit(words) = ev {
+                    self.committed_words.extend(words);
+                }
+            }
+            format_words(&self.committed_words)
+        });
         FinishedRecording {
             pcm: self.pcm,
             language_mode: self.language_mode,
             active_pack: self.active_pack,
             installed_packs: self.installed_packs,
             duration_ms,
+            streamed_text,
         }
     }
 }
@@ -198,6 +207,7 @@ pub struct FinishedRecording {
     pub active_pack: String,
     pub installed_packs: Vec<String>,
     pub duration_ms: u64,
+    pub streamed_text: Option<String>,
 }
 
 pub struct TranscriptionResult {
@@ -339,6 +349,17 @@ impl Engine {
             LanguageMode::Pinned => rec.active_pack.clone(),
         };
 
+        if target_pack == rec.active_pack
+            && let Some(text) = rec.streamed_text
+        {
+            return Ok(TranscriptionResult {
+                text,
+                pack: target_pack,
+                detected_language,
+                duration_ms: rec.duration_ms,
+            });
+        }
+
         self.ensure_pack_loaded(&target_pack)?;
         let models = self
             .asr_models
@@ -347,11 +368,30 @@ impl Engine {
 
         let lang_filter = resolve_lang_filter(&target_pack, detected_language.as_deref());
 
-        let transcription =
-            tinyasr::Transcription::new(models, &rec.pcm, &lang_filter, tinyasr::DEFAULT_BEAM);
         let mut all_words: Vec<tinyasr::Word> = Vec::new();
-        for piece in transcription {
-            all_words.extend(piece);
+        if pack_lang_count(&target_pack) > 1 {
+            // Use Session for multilingual packs so mid-utterance language switches preserve
+            // earlier words across re-decodes instead of being dropped by single-piece decoding.
+            let mut session =
+                tinyasr::Session::new(models, &lang_filter, tinyasr::Options::default());
+            for chunk in rec.pcm.chunks(5120) {
+                for ev in session.push(chunk) {
+                    if let tinyasr::Event::Commit(words) = ev {
+                        all_words.extend(words);
+                    }
+                }
+            }
+            for ev in session.finish() {
+                if let tinyasr::Event::Commit(words) = ev {
+                    all_words.extend(words);
+                }
+            }
+        } else {
+            let transcription =
+                tinyasr::Transcription::new(models, &rec.pcm, &lang_filter, tinyasr::DEFAULT_BEAM);
+            for piece in transcription {
+                all_words.extend(piece);
+            }
         }
 
         Ok(TranscriptionResult {
@@ -448,6 +488,8 @@ mod tests {
         let partial = recorder.push_audio(&[0.1, -0.1, 0.2, -0.2]);
         assert!(partial.is_none());
         assert_eq!(recorder.pcm_len(), 4);
+        let finished = recorder.into_recording();
+        assert!(finished.streamed_text.is_none());
     }
 
     #[test]

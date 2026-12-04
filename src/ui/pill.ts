@@ -18,7 +18,8 @@ const MAX_ERROR_MESSAGE_LENGTH = 96;
 const DEFAULT_LIVE_PREVIEW_MAX_LINES = 3;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
-const PREVIEW_LINE_HEIGHT_PX = 19;
+const PREVIEW_LINE_HEIGHT_PX = 24;
+const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -70,13 +71,15 @@ function formatPreviewMarkup(committed: string, draft: string): string {
     cleanCommitted.length > 0 ? GLib.markup_escape_text(cleanCommitted, -1) : '';
   const escapedDraft = cleanDraft.length > 0 ? GLib.markup_escape_text(cleanDraft, -1) : '';
 
+  let inner: string;
   if (escapedCommitted.length === 0) {
-    return `<span alpha="55%">${escapedDraft}</span>`;
+    inner = `<span alpha="55%">${escapedDraft}</span>`;
+  } else if (escapedDraft.length === 0) {
+    inner = escapedCommitted;
+  } else {
+    inner = `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
   }
-  if (escapedDraft.length === 0) {
-    return escapedCommitted;
-  }
-  return `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
+  return `<span line_height="${PREVIEW_LINE_HEIGHT_FACTOR}">${inner}</span>`;
 }
 
 function truncateText(text: string, maxLength: number): string {
@@ -355,6 +358,8 @@ export class FloatingPill {
     this.clearErrorTimer();
     this.clearPulseTimer();
     this.container.remove_all_transitions();
+    this.pillBox.remove_all_transitions();
+    this.previewBox.remove_all_transitions();
     for (const bar of this.bars) {
       bar.remove_all_transitions();
     }
@@ -374,10 +379,7 @@ export class FloatingPill {
   private renderLivePreview(): void {
     if (!this.livePreviewEnabled || this.state !== 'RECORDING') {
       if (this.previewBox.visible) {
-        this.previewBox.hide();
-        if (this.container.visible) {
-          this.reposition();
-        }
+        this.hidePreviewCard();
       }
       return;
     }
@@ -385,10 +387,7 @@ export class FloatingPill {
     const markup = formatPreviewMarkup(this.lastCommitted, this.lastDraft);
     if (markup.length === 0) {
       if (this.previewBox.visible) {
-        this.previewBox.hide();
-        if (this.container.visible) {
-          this.reposition();
-        }
+        this.hidePreviewCard();
       }
       return;
     }
@@ -408,11 +407,74 @@ export class FloatingPill {
       this.previewLabel.add_style_class_name('transcriber-pill-preview-ltr');
     }
 
+    const wasVisible = this.previewBox.visible;
+    const prevY = this.container.y;
+
     this.previewLabel.clutter_text.set_markup(markup);
     this.previewBox.show();
 
     if (this.container.visible) {
       this.reposition();
+      const deltaY = prevY - this.container.y;
+
+      if (!wasVisible) {
+        if (deltaY !== 0) {
+          this.pillBox.remove_all_transitions();
+          this.pillBox.translation_y = deltaY;
+          this.pillBox.ease({
+            translationY: 0,
+            duration: OVERLAY_SHOW_DURATION_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+          });
+        }
+        this.previewBox.remove_all_transitions();
+        this.previewBox.opacity = 0;
+        this.previewBox.translation_y =
+          this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX;
+        this.previewBox.ease({
+          opacity: 255,
+          translationY: 0,
+          duration: OVERLAY_SHOW_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+      } else if (deltaY !== 0) {
+        this.pillBox.remove_all_transitions();
+        this.pillBox.translation_y = deltaY;
+        this.pillBox.ease({
+          translationY: 0,
+          duration: OVERLAY_SHOW_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+        this.previewBox.remove_all_transitions();
+        this.previewBox.translation_y = deltaY;
+        this.previewBox.ease({
+          translationY: 0,
+          duration: OVERLAY_SHOW_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+      }
+    }
+  }
+
+  private hidePreviewCard(): void {
+    const prevY = this.container.y;
+    this.previewBox.remove_all_transitions();
+    this.previewBox.opacity = 255;
+    this.previewBox.translation_y = 0;
+    this.previewBox.hide();
+
+    if (this.container.visible) {
+      this.reposition();
+      const deltaY = prevY - this.container.y;
+      if (deltaY !== 0) {
+        this.pillBox.remove_all_transitions();
+        this.pillBox.translation_y = deltaY;
+        this.pillBox.ease({
+          translationY: 0,
+          duration: OVERLAY_HIDE_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+      }
     }
   }
 
@@ -420,6 +482,11 @@ export class FloatingPill {
     this.lastCommitted = '';
     this.lastDraft = '';
     this.previewLabel.clutter_text.set_markup('');
+    this.pillBox.remove_all_transitions();
+    this.pillBox.translation_y = 0;
+    this.previewBox.remove_all_transitions();
+    this.previewBox.opacity = 255;
+    this.previewBox.translation_y = 0;
     this.previewBox.hide();
   }
 

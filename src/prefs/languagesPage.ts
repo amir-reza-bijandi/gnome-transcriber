@@ -63,74 +63,19 @@ export function buildLanguagesPage(
     model: Gtk.StringList.new(LANGUAGE_MODES.map((m) => m.label)),
   });
 
-  const lidWarningRow = new Adw.ActionRow({
-    title: 'tinylid Model Required',
-    subtitle: 'Download the ~3.9 MiB language identifier to enable Auto-Detect',
-    visible: false,
-  });
-  lidWarningRow.add_prefix(
-    new Gtk.Image({
-      icon_name: 'dialog-warning-symbolic',
-      css_classes: ['warning'],
-      valign: Gtk.Align.CENTER,
-    }),
-  );
-  const lidWarningDownloadBtn = new Gtk.Button({
-    label: 'Download',
-    valign: Gtk.Align.CENTER,
-    css_classes: ['suggested-action', 'pill'],
-  });
-  lidWarningRow.add_suffix(lidWarningDownloadBtn);
-
-  const syncLidWarning = (): void => {
-    const isAuto = settings.get_string('language-mode') === 'auto';
-    lidWarningRow.set_visible(isAuto && !downloader.isTinylidInstalled());
-  };
-
-  let syncingMode = false;
-  const syncModeFromSettings = (): void => {
-    syncingMode = true;
-    try {
-      const current = settings.get_string('language-mode');
-      const idx = LANGUAGE_MODES.findIndex((m) => m.value === current);
-      modeRow.set_selected(idx >= 0 ? idx : 0);
-      syncLidWarning();
-    } finally {
-      syncingMode = false;
-    }
-  };
-  syncModeFromSettings();
-
-  modeRow.connect('notify::selected', () => {
-    if (syncingMode) {
-      return;
-    }
-    const chosen = LANGUAGE_MODES[modeRow.get_selected()];
-    if (chosen && settings.get_string('language-mode') !== chosen.value) {
-      settings.set_string('language-mode', chosen.value);
-    }
-    syncLidWarning();
-  });
-
-  const modeChangedId = settings.connect('changed::language-mode', syncModeFromSettings);
-  registerCleanup(() => {
-    settings.disconnect(modeChangedId);
-  });
-
-  modeGroup.add(modeRow);
-  modeGroup.add(lidWarningRow);
-  page.add(modeGroup);
-
-  // --- Automatic Language Detection (tinylid) Group ---
-  const lidGroup = new Adw.PreferencesGroup({
-    title: 'Automatic Language Detection (tinylid)',
-    description: 'Optional 3.9 MiB model required only when Auto-Detect mode is enabled.',
-  });
-
   const lidRow = new Adw.ActionRow({
     title: 'tinylid Language Identifier',
     subtitle: `${formatMiB(TINYLID_META.approxSizeBytes)}`,
+    visible: false,
   });
+
+  const lidWarningIcon = new Gtk.Image({
+    icon_name: 'dialog-warning-symbolic',
+    css_classes: ['warning'],
+    valign: Gtk.Align.CENTER,
+    visible: false,
+  });
+  lidRow.add_prefix(lidWarningIcon);
 
   const lidDownloadBtn = new Gtk.Button({
     label: 'Download',
@@ -186,17 +131,59 @@ export function buildLanguagesPage(
   let lidCancellable: Gio.Cancellable | null = null;
 
   const updateLidUi = (downloading: boolean): void => {
+    const isAuto = settings.get_string('language-mode') === 'auto';
     const installed = downloader.isTinylidInstalled();
-    const statusText = downloading ? 'Downloading…' : installed ? 'Installed' : 'Not installed';
-    lidRow.set_subtitle(`${formatMiB(TINYLID_META.approxSizeBytes)} • ${statusText}`);
+    const showRow = isAuto || downloading;
+
+    lidRow.set_visible(showRow);
+    lidWarningIcon.set_visible(!installed && !downloading);
+
+    if (downloading) {
+      lidRow.set_subtitle(`${formatMiB(TINYLID_META.approxSizeBytes)} • Downloading…`);
+    } else if (installed) {
+      lidRow.set_subtitle(`${formatMiB(TINYLID_META.approxSizeBytes)} • Installed`);
+    } else {
+      lidRow.set_subtitle(`Required for Auto-Detect • ${formatMiB(TINYLID_META.approxSizeBytes)}`);
+    }
+
     lidDownloadBtn.set_visible(!installed && !downloading);
     lidCancelBtn.set_visible(downloading);
     lidDeleteBtn.set_visible(installed && !downloading);
     lidProgressRow.set_visible(downloading);
-    syncLidWarning();
+    if (!showRow) {
+      lidErrorRow.set_visible(false);
+    }
   };
 
-  updateLidUi(false);
+  let syncingMode = false;
+  const syncModeFromSettings = (): void => {
+    syncingMode = true;
+    try {
+      const current = settings.get_string('language-mode');
+      const idx = LANGUAGE_MODES.findIndex((m) => m.value === current);
+      modeRow.set_selected(idx >= 0 ? idx : 0);
+      updateLidUi(lidCancellable !== null);
+    } finally {
+      syncingMode = false;
+    }
+  };
+  syncModeFromSettings();
+
+  modeRow.connect('notify::selected', () => {
+    if (syncingMode) {
+      return;
+    }
+    const chosen = LANGUAGE_MODES[modeRow.get_selected()];
+    if (chosen && settings.get_string('language-mode') !== chosen.value) {
+      settings.set_string('language-mode', chosen.value);
+    }
+    updateLidUi(lidCancellable !== null);
+  });
+
+  const modeChangedId = settings.connect('changed::language-mode', syncModeFromSettings);
+  registerCleanup(() => {
+    settings.disconnect(modeChangedId);
+  });
 
   const startLidDownload = (): void => {
     if (lidCancellable || downloader.isTinylidInstalled()) {
@@ -243,7 +230,6 @@ export function buildLanguagesPage(
   };
 
   lidDownloadBtn.connect('clicked', startLidDownload);
-  lidWarningDownloadBtn.connect('clicked', startLidDownload);
 
   lidCancelBtn.connect('clicked', () => {
     lidCancellable?.cancel();
@@ -258,10 +244,11 @@ export function buildLanguagesPage(
     });
   });
 
-  lidGroup.add(lidRow);
-  lidGroup.add(lidProgressRow);
-  lidGroup.add(lidErrorRow);
-  page.add(lidGroup);
+  modeGroup.add(modeRow);
+  modeGroup.add(lidRow);
+  modeGroup.add(lidProgressRow);
+  modeGroup.add(lidErrorRow);
+  page.add(modeGroup);
 
   // --- tinyasr 12-Pack Catalog Group ---
   const packsGroup = new Adw.PreferencesGroup({

@@ -59,7 +59,7 @@ fn drain_remaining_audio(
     while let Ok(msg) = rx.try_recv() {
         match msg {
             LoopMessage::Audio(AudioEvent::Samples(samples)) => {
-                recorder.append_pcm(&samples);
+                let _ = recorder.push_audio(&samples);
             }
             LoopMessage::Audio(AudioEvent::Error(_)) => {}
             other => pending.push_back(other),
