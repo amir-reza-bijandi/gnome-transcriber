@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "schemas": "glib-compile-schemas schemas/",
+    "install-ext": "bash scripts/install.sh",
     "prepare": "lefthook install"
   },
   "devDependencies": {
