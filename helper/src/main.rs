@@ -3,6 +3,7 @@ mod engine;
 mod meter;
 mod protocol;
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -50,11 +51,28 @@ enum RecordingOutcome {
     Shutdown,
 }
 
+fn drain_remaining_audio(
+    rx: &Receiver<LoopMessage>,
+    recorder: &mut RecorderState<'_>,
+    pending: &mut VecDeque<LoopMessage>,
+) {
+    while let Ok(msg) = rx.try_recv() {
+        match msg {
+            LoopMessage::Audio(AudioEvent::Samples(samples)) => {
+                recorder.append_pcm(&samples);
+            }
+            LoopMessage::Audio(AudioEvent::Error(_)) => {}
+            other => pending.push_back(other),
+        }
+    }
+}
+
 fn run_recording(
     engine: &mut Engine,
     params: RecordingParams,
     tx: &Sender<LoopMessage>,
     rx: &Receiver<LoopMessage>,
+    pending: &mut VecDeque<LoopMessage>,
     out: &mut impl Write,
 ) -> RecordingOutcome {
     if params.live_preview
@@ -91,8 +109,9 @@ fn run_recording(
     let mut bar_meter = BarMeter::new();
 
     loop {
-        match rx.recv() {
-            Ok(LoopMessage::Audio(AudioEvent::Samples(samples))) => {
+        let next_msg = pending.pop_front().or_else(|| rx.recv().ok());
+        match next_msg {
+            Some(LoopMessage::Audio(AudioEvent::Samples(samples))) => {
                 let bars = bar_meter.push(&samples);
                 emit(out, &Event::Levels { bars });
 
@@ -100,40 +119,40 @@ fn run_recording(
                     emit(out, &Event::PartialText { committed, draft });
                 }
             }
-            Ok(LoopMessage::Audio(AudioEvent::Error(err))) => {
+            Some(LoopMessage::Audio(AudioEvent::Error(err))) => {
                 emit_error(out, "audio_capture_error", err);
             }
-            Ok(LoopMessage::Command(Command::StopRecording)) => {
+            Some(LoopMessage::Command(Command::StopRecording)) => {
                 capture.stop();
-                // Drain any remaining audio samples queued before capture stopped.
-                while let Ok(LoopMessage::Audio(AudioEvent::Samples(samples))) = rx.try_recv() {
-                    let _ = recorder.push_audio(&samples);
-                }
+                // Drain remaining audio into PCM only while preserving pipelined non-audio messages.
+                drain_remaining_audio(rx, &mut recorder, pending);
                 return RecordingOutcome::Stopped(recorder.into_recording());
             }
-            Ok(LoopMessage::Command(Command::CancelRecording)) => {
+            Some(LoopMessage::Command(Command::CancelRecording)) => {
                 capture.stop();
                 return RecordingOutcome::Cancelled;
             }
-            Ok(LoopMessage::Command(Command::ListDevices)) => match list_devices() {
+            Some(LoopMessage::Command(Command::ListDevices)) => match list_devices() {
                 Ok(devices) => emit(out, &Event::Devices { devices }),
                 Err(err) => emit_error(out, "list_devices_failed", err),
             },
-            Ok(LoopMessage::Command(Command::Shutdown)) | Ok(LoopMessage::StdinClosed) | Err(_) => {
+            Some(LoopMessage::Command(Command::Shutdown))
+            | Some(LoopMessage::StdinClosed)
+            | None => {
                 capture.stop();
                 return RecordingOutcome::Shutdown;
             }
-            Ok(LoopMessage::Command(Command::StartRecording { .. })) => {
+            Some(LoopMessage::Command(Command::StartRecording { .. })) => {
                 emit_error(out, "already_recording", "recording is already in progress");
             }
-            Ok(LoopMessage::Command(Command::LoadModels { .. })) => {
+            Some(LoopMessage::Command(Command::LoadModels { .. })) => {
                 emit_error(
                     out,
                     "busy_recording",
                     "cannot reload models while recording is in progress",
                 );
             }
-            Ok(LoopMessage::CommandParseError(err)) => {
+            Some(LoopMessage::CommandParseError(err)) => {
                 emit_error(out, "invalid_command", err);
             }
         }
@@ -172,8 +191,9 @@ fn main() {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let mut engine = Engine::new();
+    let mut pending: VecDeque<LoopMessage> = VecDeque::new();
 
-    while let Ok(msg) = rx.recv() {
+    while let Some(msg) = pending.pop_front().or_else(|| rx.recv().ok()) {
         match msg {
             LoopMessage::Command(Command::LoadModels {
                 models_dir,
@@ -210,6 +230,7 @@ fn main() {
                     },
                     &tx,
                     &rx,
+                    &mut pending,
                     &mut out,
                 );
 
@@ -243,5 +264,54 @@ fn main() {
                 // Ignore late audio chunks drained after capture stopped.
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drain_remaining_audio_preserves_pipelined_messages_and_appends_pcm() {
+        let (tx, rx) = mpsc::channel::<LoopMessage>();
+        let mut pending = VecDeque::new();
+        let mut recorder = RecorderState::new(
+            true,
+            LanguageMode::Pinned,
+            "en-fa".to_string(),
+            vec!["en-fa".to_string()],
+            None,
+        );
+
+        tx.send(LoopMessage::Audio(AudioEvent::Samples(vec![0.1, 0.2])))
+            .unwrap();
+        tx.send(LoopMessage::Command(Command::ListDevices)).unwrap();
+        tx.send(LoopMessage::Audio(AudioEvent::Samples(vec![0.3, 0.4])))
+            .unwrap();
+        tx.send(LoopMessage::Audio(AudioEvent::Error(
+            "late error".to_string(),
+        )))
+        .unwrap();
+        tx.send(LoopMessage::Command(Command::Shutdown)).unwrap();
+        tx.send(LoopMessage::StdinClosed).unwrap();
+
+        drain_remaining_audio(&rx, &mut recorder, &mut pending);
+
+        let finished = recorder.into_recording();
+        assert_eq!(finished.pcm, vec![0.1, 0.2, 0.3, 0.4]);
+
+        assert_eq!(pending.len(), 3);
+        assert!(matches!(
+            pending.pop_front(),
+            Some(LoopMessage::Command(Command::ListDevices))
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(LoopMessage::Command(Command::Shutdown))
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(LoopMessage::StdinClosed)
+        ));
     }
 }

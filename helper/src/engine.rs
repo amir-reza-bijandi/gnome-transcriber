@@ -121,8 +121,12 @@ impl<'m> RecorderState<'m> {
         self.pcm.len()
     }
 
-    pub fn push_audio(&mut self, samples: &[f32]) -> Option<(String, String)> {
+    pub fn append_pcm(&mut self, samples: &[f32]) {
         self.pcm.extend_from_slice(samples);
+    }
+
+    pub fn push_audio(&mut self, samples: &[f32]) -> Option<(String, String)> {
+        self.append_pcm(samples);
 
         if !self.live_preview {
             return None;
