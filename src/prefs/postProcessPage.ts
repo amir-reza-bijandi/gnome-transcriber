@@ -2,21 +2,35 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import type { PostProcessProvider, PromptPreset, ThinkingLevel } from '../core/types.js';
+import type {
+  PostProcessProvider,
+  PromptPreset,
+  ProviderPreset,
+  ThinkingLevel,
+} from '../core/types.js';
 import {
   addCustomPreset,
+  addProviderPreset,
   DEFAULT_BASE_URLS,
   DEFAULT_PROMPT_PRESETS,
   deleteCustomPreset,
+  deleteProviderPreset,
+  ensureProviderPresets,
   mergePromptPresets,
   renameCustomPreset,
+  renameProviderPreset,
+  resolveActiveProviderPreset,
   resolveActiveSystemPrompt,
   updatePresetPrompt,
+  updateProviderPreset,
+  type LegacyProviderSettings,
+  type ModelOption,
   type PostProcessCancellable,
   type PostProcessConfig,
   type PostProcessor,
 } from '../postprocess/index.js';
 import type { SecretStore } from '../postprocess/secrets.js';
+import { openModelPickerDialog } from './modelPickerDialog.js';
 
 const PROVIDERS: readonly { value: PostProcessProvider; label: string }[] = [
   { value: 'openai', label: 'OpenAI-Compatible' },
@@ -60,6 +74,34 @@ function isValidThinkingLevel(value: string): value is ThinkingLevel {
     value === 'medium' ||
     value === 'high'
   );
+}
+
+function readLegacyProviderSettings(settings: Gio.Settings): LegacyProviderSettings {
+  const rawProvider = settings.get_string('postprocess-provider');
+  const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
+  const rawThinking = settings.get_string('postprocess-thinking-level');
+  const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
+  return {
+    provider,
+    baseUrl: settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
+    model: settings.get_string('postprocess-model'),
+    thinkingLevel,
+  };
+}
+
+function mirrorProviderPresetToLegacyKeys(settings: Gio.Settings, preset: ProviderPreset): void {
+  if (settings.get_string('postprocess-provider') !== preset.provider) {
+    settings.set_string('postprocess-provider', preset.provider);
+  }
+  if (settings.get_string('postprocess-base-url') !== preset.baseUrl) {
+    settings.set_string('postprocess-base-url', preset.baseUrl);
+  }
+  if (settings.get_string('postprocess-model') !== preset.model) {
+    settings.set_string('postprocess-model', preset.model);
+  }
+  if (settings.get_string('postprocess-thinking-level') !== preset.thinkingLevel) {
+    settings.set_string('postprocess-thinking-level', preset.thinkingLevel);
+  }
 }
 
 export function loadPromptPresets(settings: Gio.Settings): PromptPreset[] {
@@ -121,20 +163,28 @@ export async function readActivePostProcessConfig(
   settings: Gio.Settings,
   secretStore: SecretStore,
 ): Promise<PostProcessConfig> {
-  const rawProvider = settings.get_string('postprocess-provider');
-  const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
-  const rawThinking = settings.get_string('postprocess-thinking-level');
-  const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
-  const apiKey = await secretStore.getApiKey(provider);
+  const legacy = readLegacyProviderSettings(settings);
+  const activeProvider = resolveActiveProviderPreset(
+    settings.get_string('postprocess-provider-presets-json'),
+    settings.get_string('postprocess-provider-preset-id'),
+    legacy,
+  );
+  const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
+
+  const promptPresets = loadPromptPresets(settings);
+  const activePromptId = settings.get_string('postprocess-prompt-id');
+  const activePrompt = promptPresets.find((p) => p.id === activePromptId) ?? promptPresets[0]!;
 
   return {
-    provider,
-    baseUrl: settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
+    provider: activeProvider.provider,
+    baseUrl: activeProvider.baseUrl || DEFAULT_BASE_URLS[activeProvider.provider],
     apiKey,
-    model: settings.get_string('postprocess-model'),
-    thinkingLevel,
-    systemPrompt: getActiveSystemPrompt(settings),
+    model: activeProvider.model,
+    thinkingLevel: activeProvider.thinkingLevel,
+    systemPrompt: activePrompt.prompt,
     timeoutSec: settings.get_int('postprocess-timeout-sec'),
+    providerPresetName: activeProvider.name,
+    promptPresetName: activePrompt.name,
   };
 }
 
@@ -153,14 +203,15 @@ export function buildPostProcessPage(
   let testCancellable: Gio.Cancellable | null = null;
   let apiKeySaveTimeoutId: number | null = null;
   let promptSaveTimeoutId: number | null = null;
-  let pendingApiKeySave: { provider: PostProcessProvider; value: string } | null = null;
+  let pendingApiKeySave: {
+    presetId: string;
+    provider: PostProcessProvider;
+    value: string;
+  } | null = null;
   let pendingPromptSave: { presetId: string; text: string } | null = null;
   let flushPromptSave: (() => void) | null = null;
 
-  const getCurrentProvider = (): PostProcessProvider => {
-    const value = settings.get_string('postprocess-provider');
-    return isValidProvider(value) ? value : 'openai';
-  };
+  const modelCache = new Map<string, ModelOption[]>();
 
   const flushPendingApiKeySave = (): void => {
     if (apiKeySaveTimeoutId !== null) {
@@ -168,9 +219,9 @@ export function buildPostProcessPage(
       apiKeySaveTimeoutId = null;
     }
     if (pendingApiKeySave) {
-      const { provider, value } = pendingApiKeySave;
+      const { presetId, provider, value } = pendingApiKeySave;
       pendingApiKeySave = null;
-      void secretStore.setApiKey(provider, value);
+      void secretStore.setPresetApiKey(presetId, value, provider);
     }
   };
 
@@ -182,19 +233,65 @@ export function buildPostProcessPage(
     flushPromptSave?.();
   });
 
-  // --- Provider & Model Group ---
+  // --- LLM Provider Group ---
   const providerGroup = new Adw.PreferencesGroup({
     title: 'LLM Provider',
-    description:
-      'Optionally clean up raw transcriptions with an OpenAI-compatible, Gemini, or Anthropic model.',
   });
+
+  const addProviderPresetBtn = new Gtk.Button({
+    icon_name: 'list-add-symbolic',
+    tooltip_text: 'Create provider preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  const renameProviderPresetBtn = new Gtk.Button({
+    icon_name: 'document-edit-symbolic',
+    tooltip_text: 'Rename provider preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  const deleteProviderPresetBtn = new Gtk.Button({
+    icon_name: 'user-trash-symbolic',
+    tooltip_text: 'Delete provider preset',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['destructive-action', 'flat'],
+  });
+
+  const providerPresetActionsBox = new Gtk.Box({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    spacing: 4,
+    valign: Gtk.Align.CENTER,
+  });
+  providerPresetActionsBox.append(addProviderPresetBtn);
+  providerPresetActionsBox.append(renameProviderPresetBtn);
+  providerPresetActionsBox.append(deleteProviderPresetBtn);
+  providerGroup.set_header_suffix(providerPresetActionsBox);
 
   const enableRow = new Adw.SwitchRow({
     title: 'Enable Post-Processing',
-    subtitle: 'Send local transcriptions to the configured LLM before output',
   });
   settings.bind('postprocess-enabled', enableRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   providerGroup.add(enableRow);
+
+  const loadProviderPresets = (): ProviderPreset[] =>
+    ensureProviderPresets(
+      settings.get_string('postprocess-provider-presets-json'),
+      readLegacyProviderSettings(settings),
+    );
+
+  let providerPresets = loadProviderPresets();
+
+  const getActiveProviderPreset = (): ProviderPreset =>
+    resolveActiveProviderPreset(
+      settings.get_string('postprocess-provider-presets-json'),
+      settings.get_string('postprocess-provider-preset-id'),
+      readLegacyProviderSettings(settings),
+    );
+
+  const providerPresetRow = new Adw.ComboRow({
+    title: 'Presets',
+    model: Gtk.StringList.new(providerPresets.map((p) => p.name)),
+  });
 
   const providerRow = new Adw.ComboRow({
     title: 'Provider',
@@ -214,18 +311,26 @@ export function buildPostProcessPage(
     title: 'Model',
   });
 
+  const browseModelsBtn = new Gtk.Button({
+    label: 'Browse…',
+    tooltip_text: 'Fetch and select a model from the provider',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  modelRow.add_suffix(browseModelsBtn);
+
   const thinkingRow = new Adw.ComboRow({
     title: 'Thinking Level',
-    subtitle: 'Unified reasoning effort mapped to each provider’s native parameter',
     model: Gtk.StringList.new(THINKING_LEVELS.map((t) => t.label)),
   });
 
+  let syncingProviderUi = false;
   let syncingApiKey = false;
   let apiKeyLoadSeq = 0;
 
-  const loadApiKeyForProvider = (provider: PostProcessProvider): void => {
+  const loadApiKeyForPreset = (preset: ProviderPreset): void => {
     const seq = ++apiKeyLoadSeq;
-    void secretStore.getApiKey(provider).then((key) => {
+    void secretStore.getPresetApiKey(preset.id, preset.provider).then((key) => {
       if (disposed || seq !== apiKeyLoadSeq) {
         return;
       }
@@ -238,89 +343,121 @@ export function buildPostProcessPage(
     });
   };
 
-  let syncingProvider = false;
-  const syncProviderFromSettings = (): void => {
-    syncingProvider = true;
+  const syncProviderUiFromSettings = (rebuildModel = true, reloadApiKey = true): void => {
+    if (syncingProviderUi) {
+      return;
+    }
+    syncingProviderUi = true;
     try {
-      const current = getCurrentProvider();
-      const idx = PROVIDERS.findIndex((p) => p.value === current);
-      providerRow.set_selected(idx >= 0 ? idx : 0);
+      providerPresets = loadProviderPresets();
+      if (rebuildModel) {
+        providerPresetRow.set_model(Gtk.StringList.new(providerPresets.map((p) => p.name)));
+      }
+      const active = getActiveProviderPreset();
+      const presetIdx = providerPresets.findIndex((p) => p.id === active.id);
+      if (providerPresetRow.get_selected() !== (presetIdx >= 0 ? presetIdx : 0)) {
+        providerPresetRow.set_selected(presetIdx >= 0 ? presetIdx : 0);
+      }
+
+      const providerIdx = PROVIDERS.findIndex((p) => p.value === active.provider);
+      providerRow.set_selected(providerIdx >= 0 ? providerIdx : 0);
+
+      if (baseUrlRow.get_text() !== active.baseUrl) {
+        baseUrlRow.set_text(active.baseUrl);
+      }
+      if (modelRow.get_text() !== active.model) {
+        modelRow.set_text(active.model);
+      }
+
+      const thinkingIdx = THINKING_LEVELS.findIndex((t) => t.value === active.thinkingLevel);
+      thinkingRow.set_selected(thinkingIdx >= 0 ? thinkingIdx : 0);
+
+      deleteProviderPresetBtn.set_visible(providerPresets.length > 1);
+
+      if (reloadApiKey) {
+        loadApiKeyForPreset(active);
+      }
     } finally {
-      syncingProvider = false;
+      syncingProviderUi = false;
     }
   };
-  syncProviderFromSettings();
+
+  const persistActiveProviderPatch = (patch: Partial<LegacyProviderSettings>): void => {
+    const legacy = readLegacyProviderSettings(settings);
+    const active = getActiveProviderPreset();
+    const nextJson = updateProviderPreset(
+      settings.get_string('postprocess-provider-presets-json'),
+      active.id,
+      patch,
+      legacy,
+    );
+    settings.set_string('postprocess-provider-presets-json', nextJson);
+    if (settings.get_string('postprocess-provider-preset-id') !== active.id) {
+      settings.set_string('postprocess-provider-preset-id', active.id);
+    }
+    const updated = resolveActiveProviderPreset(nextJson, active.id, legacy);
+    mirrorProviderPresetToLegacyKeys(settings, updated);
+    providerPresets = loadProviderPresets();
+  };
+
+  syncProviderUiFromSettings(true, true);
+
+  providerPresetRow.connect('notify::selected', () => {
+    if (syncingProviderUi) {
+      return;
+    }
+    flushPendingApiKeySave();
+    const chosen = providerPresets[providerPresetRow.get_selected()];
+    if (!chosen) {
+      return;
+    }
+    settings.set_string('postprocess-provider-preset-id', chosen.id);
+    mirrorProviderPresetToLegacyKeys(settings, chosen);
+    syncProviderUiFromSettings(false, true);
+  });
 
   providerRow.connect('notify::selected', () => {
-    if (syncingProvider) {
+    if (syncingProviderUi) {
       return;
     }
     const chosen = PROVIDERS[providerRow.get_selected()];
     if (!chosen) {
       return;
     }
-    const previous = getCurrentProvider();
-    if (previous !== chosen.value) {
-      flushPendingApiKeySave();
-      settings.set_string('postprocess-provider', chosen.value);
-
-      const currentUrl = settings.get_string('postprocess-base-url').trim();
-      if (currentUrl.length === 0 || DEFAULT_BASE_URL_SET.has(currentUrl)) {
-        settings.set_string('postprocess-base-url', DEFAULT_BASE_URLS[chosen.value]);
-      }
-
-      loadApiKeyForProvider(chosen.value);
+    const active = getActiveProviderPreset();
+    if (active.provider !== chosen.value) {
+      const currentUrl = active.baseUrl.trim();
+      const nextBaseUrl =
+        currentUrl.length === 0 || DEFAULT_BASE_URL_SET.has(currentUrl)
+          ? DEFAULT_BASE_URLS[chosen.value]
+          : active.baseUrl;
+      persistActiveProviderPatch({
+        provider: chosen.value,
+        baseUrl: nextBaseUrl,
+      });
+      syncProviderUiFromSettings(false, false);
     }
   });
-
-  const providerChangedId = settings.connect('changed::postprocess-provider', () => {
-    syncProviderFromSettings();
-    loadApiKeyForProvider(getCurrentProvider());
-  });
-  registerCleanup(() => {
-    settings.disconnect(providerChangedId);
-  });
-
-  // Base URL sync
-  let syncingBaseUrl = false;
-  const syncBaseUrlFromSettings = (): void => {
-    syncingBaseUrl = true;
-    try {
-      baseUrlRow.set_text(settings.get_string('postprocess-base-url'));
-    } finally {
-      syncingBaseUrl = false;
-    }
-  };
-  syncBaseUrlFromSettings();
 
   baseUrlRow.connect('changed', () => {
-    if (syncingBaseUrl) {
+    if (syncingProviderUi) {
       return;
     }
     const next = baseUrlRow.get_text();
-    if (settings.get_string('postprocess-base-url') !== next) {
-      settings.set_string('postprocess-base-url', next);
+    const active = getActiveProviderPreset();
+    if (active.baseUrl !== next) {
+      persistActiveProviderPatch({ baseUrl: next });
     }
   });
-
-  const baseUrlChangedId = settings.connect('changed::postprocess-base-url', () => {
-    if (baseUrlRow.get_text() !== settings.get_string('postprocess-base-url')) {
-      syncBaseUrlFromSettings();
-    }
-  });
-  registerCleanup(() => {
-    settings.disconnect(baseUrlChangedId);
-  });
-
-  // API Key sync (debounced on change + immediate on apply)
-  loadApiKeyForProvider(getCurrentProvider());
 
   apiKeyRow.connect('changed', () => {
     if (syncingApiKey) {
       return;
     }
+    const active = getActiveProviderPreset();
     pendingApiKeySave = {
-      provider: getCurrentProvider(),
+      presetId: active.id,
+      provider: active.provider,
       value: apiKeyRow.get_text(),
     };
     if (apiKeySaveTimeoutId !== null) {
@@ -334,76 +471,139 @@ export function buildPostProcessPage(
   });
 
   apiKeyRow.connect('apply', () => {
+    const active = getActiveProviderPreset();
     pendingApiKeySave = {
-      provider: getCurrentProvider(),
+      presetId: active.id,
+      provider: active.provider,
       value: apiKeyRow.get_text(),
     };
     flushPendingApiKeySave();
   });
 
-  // Model sync
-  let syncingModel = false;
-  const syncModelFromSettings = (): void => {
-    syncingModel = true;
-    try {
-      modelRow.set_text(settings.get_string('postprocess-model'));
-    } finally {
-      syncingModel = false;
-    }
-  };
-  syncModelFromSettings();
-
   modelRow.connect('changed', () => {
-    if (syncingModel) {
+    if (syncingProviderUi) {
       return;
     }
     const next = modelRow.get_text();
-    if (settings.get_string('postprocess-model') !== next) {
-      settings.set_string('postprocess-model', next);
+    const active = getActiveProviderPreset();
+    if (active.model !== next) {
+      persistActiveProviderPatch({ model: next });
     }
   });
 
-  const modelChangedId = settings.connect('changed::postprocess-model', () => {
-    if (modelRow.get_text() !== settings.get_string('postprocess-model')) {
-      syncModelFromSettings();
-    }
+  browseModelsBtn.connect('clicked', () => {
+    flushPendingApiKeySave();
+    const active = getActiveProviderPreset();
+    openModelPickerDialog({
+      anchor: modelRow,
+      config: {
+        provider: active.provider,
+        baseUrl: baseUrlRow.get_text().trim() || DEFAULT_BASE_URLS[active.provider],
+        apiKey: apiKeyRow.get_text().trim(),
+        timeoutSec: settings.get_int('postprocess-timeout-sec'),
+      },
+      currentModel: modelRow.get_text(),
+      postProcessor,
+      cache: modelCache,
+      wrapCancellable: wrapGioPostProcessCancellable,
+      onSelect: (modelId) => {
+        modelRow.set_text(modelId);
+      },
+    });
   });
-  registerCleanup(() => {
-    settings.disconnect(modelChangedId);
-  });
-
-  // Thinking level sync
-  let syncingThinking = false;
-  const syncThinkingFromSettings = (): void => {
-    syncingThinking = true;
-    try {
-      const current = settings.get_string('postprocess-thinking-level');
-      const idx = THINKING_LEVELS.findIndex((t) => t.value === current);
-      thinkingRow.set_selected(idx >= 0 ? idx : 0);
-    } finally {
-      syncingThinking = false;
-    }
-  };
-  syncThinkingFromSettings();
 
   thinkingRow.connect('notify::selected', () => {
-    if (syncingThinking) {
+    if (syncingProviderUi) {
       return;
     }
     const chosen = THINKING_LEVELS[thinkingRow.get_selected()];
-    if (chosen && settings.get_string('postprocess-thinking-level') !== chosen.value) {
-      settings.set_string('postprocess-thinking-level', chosen.value);
+    const active = getActiveProviderPreset();
+    if (chosen && active.thinkingLevel !== chosen.value) {
+      persistActiveProviderPatch({ thinkingLevel: chosen.value });
     }
   });
 
-  const thinkingChangedId = settings.connect(
-    'changed::postprocess-thinking-level',
-    syncThinkingFromSettings,
-  );
-  registerCleanup(() => {
-    settings.disconnect(thinkingChangedId);
+  addProviderPresetBtn.connect('clicked', () => {
+    flushPendingApiKeySave();
+    const active = getActiveProviderPreset();
+    const legacy = readLegacyProviderSettings(settings);
+    promptForPresetName(providerPresetRow, 'New Provider Preset', '', 'Create', (name) => {
+      const { nextJson, created } = addProviderPreset(
+        settings.get_string('postprocess-provider-presets-json'),
+        name,
+        {
+          provider: active.provider,
+          baseUrl: active.baseUrl,
+          model: active.model,
+          thinkingLevel: active.thinkingLevel,
+        },
+        legacy,
+      );
+      settings.set_string('postprocess-provider-presets-json', nextJson);
+      settings.set_string('postprocess-provider-preset-id', created.id);
+      mirrorProviderPresetToLegacyKeys(settings, created);
+      syncProviderUiFromSettings(true, true);
+    });
   });
 
+  renameProviderPresetBtn.connect('clicked', () => {
+    flushPendingApiKeySave();
+    const active = getActiveProviderPreset();
+    const legacy = readLegacyProviderSettings(settings);
+    promptForPresetName(
+      providerPresetRow,
+      'Rename Provider Preset',
+      active.name,
+      'Rename',
+      (name) => {
+        const nextJson = renameProviderPreset(
+          settings.get_string('postprocess-provider-presets-json'),
+          active.id,
+          name,
+          legacy,
+        );
+        settings.set_string('postprocess-provider-presets-json', nextJson);
+        syncProviderUiFromSettings(true, false);
+      },
+    );
+  });
+
+  deleteProviderPresetBtn.connect('clicked', () => {
+    pendingApiKeySave = null;
+    if (apiKeySaveTimeoutId !== null) {
+      GLib.source_remove(apiKeySaveTimeoutId);
+      apiKeySaveTimeoutId = null;
+    }
+    const active = getActiveProviderPreset();
+    if (providerPresets.length <= 1) {
+      return;
+    }
+    const legacy = readLegacyProviderSettings(settings);
+    const { nextJson, nextActiveId } = deleteProviderPreset(
+      settings.get_string('postprocess-provider-presets-json'),
+      active.id,
+      active.id,
+      legacy,
+    );
+    void secretStore.deletePresetApiKey(active.id);
+    settings.set_string('postprocess-provider-presets-json', nextJson);
+    settings.set_string('postprocess-provider-preset-id', nextActiveId);
+    const nextActive = resolveActiveProviderPreset(nextJson, nextActiveId, legacy);
+    mirrorProviderPresetToLegacyKeys(settings, nextActive);
+    syncProviderUiFromSettings(true, true);
+  });
+
+  const providerPresetIdChangedId = settings.connect(
+    'changed::postprocess-provider-preset-id',
+    () => {
+      syncProviderUiFromSettings(false, true);
+    },
+  );
+  registerCleanup(() => {
+    settings.disconnect(providerPresetIdChangedId);
+  });
+
+  providerGroup.add(providerPresetRow);
   providerGroup.add(providerRow);
   providerGroup.add(baseUrlRow);
   providerGroup.add(apiKeyRow);
@@ -411,16 +611,15 @@ export function buildPostProcessPage(
   providerGroup.add(thinkingRow);
   page.add(providerGroup);
 
-  // --- System Prompt Group ---
+  // --- Prompt Group ---
   const promptGroup = new Adw.PreferencesGroup({
-    title: 'System Prompt',
-    description: 'Choose a prompt preset and customize the instructions sent to the LLM.',
+    title: 'Prompt',
   });
 
   let presets = loadPromptPresets(settings);
 
   const presetRow = new Adw.ComboRow({
-    title: 'Prompt Preset',
+    title: 'Presets',
     model: Gtk.StringList.new(presets.map((p) => p.name)),
   });
 
@@ -443,7 +642,7 @@ export function buildPostProcessPage(
     css_classes: ['destructive-action', 'flat'],
   });
   const resetPresetBtn = new Gtk.Button({
-    label: 'Reset Preset',
+    label: 'Reset',
     valign: Gtk.Align.CENTER,
     css_classes: ['flat'],
   });
@@ -481,30 +680,17 @@ export function buildPostProcessPage(
   const promptCard = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL,
     overflow: Gtk.Overflow.HIDDEN,
+    margin_top: 10,
+    margin_bottom: 10,
+    margin_start: 12,
+    margin_end: 12,
     css_classes: ['card'],
   });
   promptCard.append(promptScrolled);
 
-  const promptEditorBox = new Gtk.Box({
-    orientation: Gtk.Orientation.VERTICAL,
-    spacing: 8,
-    margin_top: 10,
-    margin_bottom: 12,
-    margin_start: 12,
-    margin_end: 12,
-  });
-  promptEditorBox.append(
-    new Gtk.Label({
-      label: 'System Prompt',
-      xalign: 0,
-      css_classes: ['heading'],
-    }),
-  );
-  promptEditorBox.append(promptCard);
-
   const promptEditorRow = new Adw.PreferencesRow({
     activatable: false,
-    child: promptEditorBox,
+    child: promptCard,
   });
 
   let syncingPrompt = false;
@@ -696,14 +882,13 @@ export function buildPostProcessPage(
   promptGroup.add(promptEditorRow);
   page.add(promptGroup);
 
-  // --- Reliability & Connection Test Group ---
+  // --- Reliability Group ---
   const reliabilityGroup = new Adw.PreferencesGroup({
-    title: 'Reliability & Connection Test',
+    title: 'Reliability',
   });
 
   const timeoutRow = new Adw.SpinRow({
     title: 'Request Timeout (seconds)',
-    subtitle: 'Abort post-processing request after this duration',
     adjustment: new Gtk.Adjustment({
       lower: 5,
       upper: 120,
@@ -717,14 +902,12 @@ export function buildPostProcessPage(
 
   const fallbackRow = new Adw.SwitchRow({
     title: 'Fallback to Raw Text on Failure',
-    subtitle: 'Output raw local transcription when LLM post-processing fails',
   });
   settings.bind('postprocess-fallback-raw', fallbackRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   reliabilityGroup.add(fallbackRow);
 
   const testRow = new Adw.ActionRow({ use_markup: false });
   testRow.set_title('Connection Test');
-  testRow.set_subtitle('Verify endpoint, API key, model, and thinking level configuration');
 
   const testSpinner = new Gtk.Spinner({
     valign: Gtk.Align.CENTER,
@@ -732,7 +915,7 @@ export function buildPostProcessPage(
   });
 
   const testButton = new Gtk.Button({
-    label: 'Test Connection',
+    label: 'Test',
     valign: Gtk.Align.CENTER,
     css_classes: ['suggested-action'],
   });
@@ -752,9 +935,7 @@ export function buildPostProcessPage(
     testSpinner.start();
     testRow.set_subtitle('Testing connection…');
 
-    const provider = getCurrentProvider();
-    const rawThinking = settings.get_string('postprocess-thinking-level');
-    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
+    const active = getActiveProviderPreset();
     const currentPrompt = promptBuffer.get_text(
       promptBuffer.get_start_iter(),
       promptBuffer.get_end_iter(),
@@ -762,11 +943,11 @@ export function buildPostProcessPage(
     );
 
     const config: PostProcessConfig = {
-      provider,
-      baseUrl: baseUrlRow.get_text().trim() || DEFAULT_BASE_URLS[provider],
+      provider: active.provider,
+      baseUrl: baseUrlRow.get_text().trim() || DEFAULT_BASE_URLS[active.provider],
       apiKey: apiKeyRow.get_text().trim(),
       model: modelRow.get_text().trim(),
-      thinkingLevel,
+      thinkingLevel: active.thinkingLevel,
       systemPrompt: currentPrompt,
       timeoutSec: settings.get_int('postprocess-timeout-sec'),
     };
