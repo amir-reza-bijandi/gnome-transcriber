@@ -644,6 +644,7 @@ export function buildPostProcessPage(
   const testRow = new Adw.ActionRow({
     title: 'Connection Test',
     subtitle: 'Verify endpoint, API key, model, and thinking level configuration',
+    use_markup: false,
   });
 
   const testSpinner = new Gtk.Spinner({

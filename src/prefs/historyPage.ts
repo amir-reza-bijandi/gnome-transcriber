@@ -317,6 +317,7 @@ export function buildHistoryPage(
             if (disposed || cancellable.is_cancelled()) {
               return;
             }
+            historyStore.load();
             historyStore.update(entry.id, {
               processedText: processed,
               status: 'ok',
@@ -328,6 +329,7 @@ export function buildHistoryPage(
             if (disposed || cancellable.is_cancelled()) {
               return;
             }
+            historyStore.load();
             historyStore.update(entry.id, {
               status: 'postprocess_failed',
               provider: config.provider,
@@ -357,6 +359,7 @@ export function buildHistoryPage(
       halign: Gtk.Align.END,
     });
     deleteBtn.connect('clicked', () => {
+      historyStore.load();
       historyStore.remove(entry.id);
       renderEntries(false);
     });
