@@ -457,7 +457,7 @@ export function buildGeneralPage(
 
   const preserveClipboardRow = new Adw.SwitchRow({
     title: 'Keep Text in Clipboard',
-    subtitle: 'When disabled, restores previous clipboard text after direct paste',
+    subtitle: 'Keep transcribed text in the clipboard after direct paste or direct type',
   });
   settings.bind(
     'preserve-clipboard',
@@ -540,10 +540,29 @@ export function buildGeneralPage(
 
   const livePreviewRow = new Adw.SwitchRow({
     title: 'Live Pill Text Preview',
-    subtitle: 'Stream partial transcription text inside the floating pill while recording',
+    subtitle: 'Show partial transcription text below the floating pill while recording',
   });
   settings.bind('live-preview-enabled', livePreviewRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   uiGroup.add(livePreviewRow);
+
+  const previewMaxLinesRow = new Adw.SpinRow({
+    title: 'Live Preview Max Lines',
+    subtitle: 'Maximum wrapped lines shown in the preview box',
+    adjustment: new Gtk.Adjustment({
+      lower: 1,
+      upper: 6,
+      step_increment: 1,
+      page_increment: 1,
+      value: settings.get_int('live-preview-max-lines'),
+    }),
+  });
+  settings.bind(
+    'live-preview-max-lines',
+    previewMaxLinesRow,
+    'value',
+    Gio.SettingsBindFlags.DEFAULT,
+  );
+  uiGroup.add(previewMaxLinesRow);
 
   const panelIndicatorRow = new Adw.SwitchRow({
     title: 'Top Panel Indicator',

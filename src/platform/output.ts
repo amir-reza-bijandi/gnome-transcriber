@@ -119,6 +119,10 @@ export class WaylandOutputSink implements OutputSink {
   }
 
   private async outputDirectType(text: string, delayMs: number): Promise<void> {
+    if (this.settings.get_boolean('preserve-clipboard')) {
+      this.writeClipboard(text);
+    }
+
     if (delayMs > 0) {
       const completed = await this.delay(delayMs);
       if (!completed || this.destroyed) {

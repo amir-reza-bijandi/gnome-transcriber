@@ -89,6 +89,13 @@
       <description>Stream partial transcription text inside the floating pill while recording.</description>
     </key>
 
+    <key name="live-preview-max-lines" type="i">
+      <range min="1" max="6"/>
+      <default>3</default>
+      <summary>Maximum lines in live preview</summary>
+      <description>Maximum number of wrapped lines shown in the live preview box below the pill.</description>
+    </key>
+
     <key name="panel-indicator-enabled" type="b">
       <default>true</default>
       <summary>Top panel indicator</summary>
