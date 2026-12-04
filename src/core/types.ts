@@ -46,6 +46,9 @@ export interface HistoryEntry {
   rawText: string;
   processedText?: string;
   provider?: PostProcessProvider;
+  model?: string;
+  providerPresetName?: string;
+  promptPresetName?: string;
   thinkingLevel?: ThinkingLevel;
   error?: string;
 }

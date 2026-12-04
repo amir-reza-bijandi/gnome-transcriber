@@ -530,4 +530,41 @@ describe('SessionController', () => {
     expect(h.errors).toHaveLength(1);
     expect(h.errors[0]?.code).toBe('vad_not_installed');
   });
+
+  it('persists model, providerPresetName, and promptPresetName metadata on history entries', async () => {
+    const h = createHarness({
+      settings: { postProcessEnabled: true },
+      postProcessConfig: {
+        provider: 'openai',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-test',
+        model: 'openai/gpt-4o-mini',
+        thinkingLevel: 'low',
+        systemPrompt: 'Clean it.',
+        timeoutSec: 30,
+        providerPresetName: 'OpenRouter',
+        promptPresetName: 'Clean Dictation',
+      },
+    });
+
+    h.controller.startRecording();
+    h.controller.stopRecording();
+    h.worker.emitEvent({
+      type: 'transcription',
+      text: 'hello metadata',
+      pack: 'en-fa',
+      detected_language: 'en',
+      duration_ms: 900,
+    });
+    await flushMicrotasks();
+
+    const entry = h.history.search('')[0]!;
+    expect(entry).toMatchObject({
+      status: 'ok',
+      provider: 'openai',
+      model: 'openai/gpt-4o-mini',
+      providerPresetName: 'OpenRouter',
+      promptPresetName: 'Clean Dictation',
+    });
+  });
 });

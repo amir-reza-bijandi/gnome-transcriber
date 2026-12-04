@@ -15,6 +15,8 @@ export interface PostProcessConfig {
   thinkingLevel: ThinkingLevel;
   systemPrompt: string;
   timeoutSec: number;
+  providerPresetName?: string;
+  promptPresetName?: string;
 }
 
 export interface HttpRequest {

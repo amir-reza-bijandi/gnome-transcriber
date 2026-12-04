@@ -12,6 +12,7 @@ export { HoldGuard, type HoldGuardOptions, type HoldTimerAdapter } from './holdG
 const RECORD_HOTKEY = 'record-hotkey';
 const INVERT_POSTPROCESS_HOTKEY = 'invert-postprocess-hotkey';
 const CYCLE_PRESET_HOTKEY = 'cycle-preset-hotkey';
+const CYCLE_PROVIDER_PRESET_HOTKEY = 'cycle-provider-preset-hotkey';
 const CANCEL_HOTKEY = 'cancel-hotkey';
 
 export interface HotkeyManagerOptions {
@@ -21,6 +22,7 @@ export interface HotkeyManagerOptions {
   onStopRecording: () => void;
   onCancel: () => void;
   onCyclePreset?: () => void;
+  onCycleProviderPreset?: () => void;
 }
 
 const GLIB_TIMERS: HoldTimerAdapter = {
@@ -46,6 +48,7 @@ export class HotkeyManager {
   private readonly onStopRecording: () => void;
   private readonly onCancel: () => void;
   private readonly onCyclePreset?: () => void;
+  private readonly onCycleProviderPreset?: () => void;
   private readonly holdGuard: HoldGuard;
 
   private enabled = false;
@@ -63,6 +66,7 @@ export class HotkeyManager {
     this.onStopRecording = options.onStopRecording;
     this.onCancel = options.onCancel;
     this.onCyclePreset = options.onCyclePreset;
+    this.onCycleProviderPreset = options.onCycleProviderPreset;
 
     this.holdGuard = new HoldGuard({
       acquireModal: () => this.acquireModal(),
@@ -94,6 +98,10 @@ export class HotkeyManager {
 
     Main.wm.addKeybinding(CYCLE_PRESET_HOTKEY, this.settings, flags, modes, () => {
       this.onCyclePreset?.();
+    });
+
+    Main.wm.addKeybinding(CYCLE_PROVIDER_PRESET_HOTKEY, this.settings, flags, modes, () => {
+      this.onCycleProviderPreset?.();
     });
   }
 
@@ -130,6 +138,7 @@ export class HotkeyManager {
       Main.wm.removeKeybinding(RECORD_HOTKEY);
       Main.wm.removeKeybinding(INVERT_POSTPROCESS_HOTKEY);
       Main.wm.removeKeybinding(CYCLE_PRESET_HOTKEY);
+      Main.wm.removeKeybinding(CYCLE_PROVIDER_PRESET_HOTKEY);
     }
   }
 

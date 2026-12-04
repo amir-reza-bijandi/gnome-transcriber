@@ -316,6 +316,9 @@ export class SessionController {
         status: 'ok',
         processedText,
         provider: config.provider,
+        model: config.model,
+        ...(config.providerPresetName ? { providerPresetName: config.providerPresetName } : {}),
+        ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
         thinkingLevel: config.thinkingLevel,
         error: undefined,
       });
@@ -324,7 +327,17 @@ export class SessionController {
       this.emitError(errorMessage, 'postprocess_failed');
       return this.history.update(entry.id, {
         status: 'postprocess_failed',
-        ...(config ? { provider: config.provider, thinkingLevel: config.thinkingLevel } : {}),
+        ...(config
+          ? {
+              provider: config.provider,
+              model: config.model,
+              ...(config.providerPresetName
+                ? { providerPresetName: config.providerPresetName }
+                : {}),
+              ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              thinkingLevel: config.thinkingLevel,
+            }
+          : {}),
         error: errorMessage,
       });
     }
@@ -472,6 +485,9 @@ export class SessionController {
         rawText,
         processedText,
         provider: config.provider,
+        model: config.model,
+        ...(config.providerPresetName ? { providerPresetName: config.providerPresetName } : {}),
+        ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
         thinkingLevel: config.thinkingLevel,
       });
 
@@ -495,7 +511,17 @@ export class SessionController {
         ...(detectedLanguage !== undefined ? { detectedLanguage } : {}),
         status: 'postprocess_failed',
         rawText,
-        ...(config ? { provider: config.provider, thinkingLevel: config.thinkingLevel } : {}),
+        ...(config
+          ? {
+              provider: config.provider,
+              model: config.model,
+              ...(config.providerPresetName
+                ? { providerPresetName: config.providerPresetName }
+                : {}),
+              ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              thinkingLevel: config.thinkingLevel,
+            }
+          : {}),
         error: errorMessage,
       });
 

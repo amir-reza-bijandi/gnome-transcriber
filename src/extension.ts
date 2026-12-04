@@ -26,9 +26,12 @@ import { WaylandOutputSink } from './platform/output.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import {
   cyclePromptPreset,
+  cycleProviderPreset,
   DEFAULT_BASE_URLS,
+  mergePromptPresets,
   PostProcessor,
-  resolveActiveSystemPrompt,
+  resolveActiveProviderPreset,
+  type LegacyProviderSettings,
   type PostProcessConfig,
 } from './postprocess/index.js';
 import { SecretStore } from './postprocess/secrets.js';
@@ -138,6 +141,9 @@ export default class TranscriberExtension extends Extension {
       },
       onCyclePreset: () => {
         this.cyclePostProcessPreset();
+      },
+      onCycleProviderPreset: () => {
+        this.cycleProviderPreset();
       },
     });
 
@@ -315,17 +321,8 @@ export default class TranscriberExtension extends Extension {
     this.syncPanelIndicator();
   }
 
-  private cyclePostProcessPreset(): void {
-    if (!this.settings) {
-      return;
-    }
-    const rawJson = this.settings.get_string('postprocess-prompts-json');
-    const currentId = this.settings.get_string('postprocess-prompt-id');
-    const nextPreset = cyclePromptPreset(rawJson, currentId);
-    this.settings.set_string('postprocess-prompt-id', nextPreset.id);
-
-    const icon = Gio.ThemedIcon.new('document-edit-symbolic');
-    const label = `Preset: ${nextPreset.name}`;
+  private showOsd(iconName: string, label: string): void {
+    const icon = Gio.ThemedIcon.new(iconName);
     const osd = Main.osdWindowManager as {
       show?: (monitorIndex: number, icon: Gio.Icon, label: string) => void;
       showAll?: (icon: Gio.Icon, label: string) => void;
@@ -335,6 +332,49 @@ export default class TranscriberExtension extends Extension {
     } else if (typeof osd?.showAll === 'function') {
       osd.showAll(icon, label);
     }
+  }
+
+  private readLegacyProviderSettings(): LegacyProviderSettings {
+    const settings = this.settings!;
+    const rawProvider = settings.get_string('postprocess-provider');
+    const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
+    const rawThinking = settings.get_string('postprocess-thinking-level');
+    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
+    return {
+      provider,
+      baseUrl: settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
+      model: settings.get_string('postprocess-model'),
+      thinkingLevel,
+    };
+  }
+
+  private cyclePostProcessPreset(): void {
+    if (!this.settings) {
+      return;
+    }
+    const rawJson = this.settings.get_string('postprocess-prompts-json');
+    const currentId = this.settings.get_string('postprocess-prompt-id');
+    const nextPreset = cyclePromptPreset(rawJson, currentId);
+    this.settings.set_string('postprocess-prompt-id', nextPreset.id);
+    this.showOsd('document-edit-symbolic', `Preset: ${nextPreset.name}`);
+  }
+
+  private cycleProviderPreset(): void {
+    if (!this.settings) {
+      return;
+    }
+    const legacy = this.readLegacyProviderSettings();
+    const rawJson = this.settings.get_string('postprocess-provider-presets-json');
+    const currentId = this.settings.get_string('postprocess-provider-preset-id');
+    const nextPreset = cycleProviderPreset(rawJson, currentId, legacy);
+
+    this.settings.set_string('postprocess-provider-preset-id', nextPreset.id);
+    this.settings.set_string('postprocess-provider', nextPreset.provider);
+    this.settings.set_string('postprocess-base-url', nextPreset.baseUrl);
+    this.settings.set_string('postprocess-model', nextPreset.model);
+    this.settings.set_string('postprocess-thinking-level', nextPreset.thinkingLevel);
+
+    this.showOsd('network-server-symbolic', `Provider: ${nextPreset.name}`);
   }
 
   private sendLoadModels(): void {
@@ -410,23 +450,29 @@ export default class TranscriberExtension extends Extension {
   private async readPostProcessConfig(): Promise<PostProcessConfig> {
     const settings = this.settings!;
     const secretStore = this.secretStore!;
-    const rawProvider = settings.get_string('postprocess-provider');
-    const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
-    const rawThinking = settings.get_string('postprocess-thinking-level');
-    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
-    const apiKey = await secretStore.getApiKey(provider);
+    const legacy = this.readLegacyProviderSettings();
+    const activeProvider = resolveActiveProviderPreset(
+      settings.get_string('postprocess-provider-presets-json'),
+      settings.get_string('postprocess-provider-preset-id'),
+      legacy,
+    );
+    const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
+
+    const promptPresets = mergePromptPresets(settings.get_string('postprocess-prompts-json'));
+    const activePromptId = settings.get_string('postprocess-prompt-id');
+    const activePrompt =
+      promptPresets.find((preset) => preset.id === activePromptId) ?? promptPresets[0]!;
 
     return {
-      provider,
-      baseUrl: settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
+      provider: activeProvider.provider,
+      baseUrl: activeProvider.baseUrl || DEFAULT_BASE_URLS[activeProvider.provider],
       apiKey,
-      model: settings.get_string('postprocess-model'),
-      thinkingLevel,
-      systemPrompt: resolveActiveSystemPrompt(
-        settings.get_string('postprocess-prompts-json'),
-        settings.get_string('postprocess-prompt-id'),
-      ),
+      model: activeProvider.model,
+      thinkingLevel: activeProvider.thinkingLevel,
+      systemPrompt: activePrompt.prompt,
       timeoutSec: settings.get_int('postprocess-timeout-sec'),
+      providerPresetName: activeProvider.name,
+      promptPresetName: activePrompt.name,
     };
   }
 }
