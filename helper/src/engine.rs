@@ -74,6 +74,23 @@ fn pack_supports_lang(pack_id: &str, lang: &str) -> bool {
         .any(|part| part.eq_ignore_ascii_case(lang))
 }
 
+fn pack_lang_count(pack_id: &str) -> usize {
+    if let Some(&(_, langs)) = PACK_CATALOG.iter().find(|&&(id, _)| id == pack_id) {
+        return langs.len();
+    }
+    pack_id.split('-').filter(|part| !part.is_empty()).count()
+}
+
+pub fn resolve_lang_filter<'a>(pack_id: &str, detected_language: Option<&'a str>) -> Vec<&'a str> {
+    if pack_lang_count(pack_id) > 1 {
+        return Vec::new();
+    }
+    match detected_language {
+        Some(lang) if pack_supports_lang(pack_id, lang) => vec![lang],
+        _ => Vec::new(),
+    }
+}
+
 pub struct RecorderState<'m> {
     live_preview: bool,
     language_mode: LanguageMode,
@@ -328,10 +345,7 @@ impl Engine {
             .get(&target_pack)
             .ok_or_else(|| format!("pack '{target_pack}' not loaded"))?;
 
-        let lang_filter: Vec<&str> = match detected_language.as_deref() {
-            Some(lang) if pack_supports_lang(&target_pack, lang) => vec![lang],
-            _ => Vec::new(),
-        };
+        let lang_filter = resolve_lang_filter(&target_pack, detected_language.as_deref());
 
         let transcription =
             tinyasr::Transcription::new(models, &rec.pcm, &lang_filter, tinyasr::DEFAULT_BEAM);
@@ -434,5 +448,20 @@ mod tests {
         let partial = recorder.push_audio(&[0.1, -0.1, 0.2, -0.2]);
         assert!(partial.is_none());
         assert_eq!(recorder.pcm_len(), 4);
+    }
+
+    #[test]
+    fn resolve_lang_filter_leaves_multilingual_packs_unconstrained() {
+        assert!(resolve_lang_filter("en-fa", Some("fa")).is_empty());
+        assert!(resolve_lang_filter("en-fa", Some("en")).is_empty());
+        assert!(resolve_lang_filter("en-ru-uk", Some("ru")).is_empty());
+        assert!(resolve_lang_filter("en-fa", None).is_empty());
+    }
+
+    #[test]
+    fn resolve_lang_filter_constrains_single_language_packs() {
+        assert_eq!(resolve_lang_filter("ar", Some("ar")), vec!["ar"]);
+        assert_eq!(resolve_lang_filter("zh", Some("zh")), vec!["zh"]);
+        assert!(resolve_lang_filter("ar", Some("en")).is_empty());
     }
 }
