@@ -51,8 +51,7 @@ export class HotkeyManager {
 
   private modalActor: Clutter.Actor | null = null;
   private modalGrab: Clutter.Grab | null = null;
-  private keyReleaseSignalId: number | null = null;
-  private keyPressSignalId: number | null = null;
+  private capturedEventSignalId: number | null = null;
 
   constructor(options: HotkeyManagerOptions) {
     this.settings = options.settings;
@@ -143,7 +142,12 @@ export class HotkeyManager {
       if (state === 'IDLE') {
         this.holdGuard.begin(invertPostProcess);
       } else if (state === 'RECORDING') {
-        this.holdGuard.handleKeyRelease();
+        if (this.holdGuard.isActive()) {
+          this.holdGuard.handleKeyRelease();
+        } else {
+          this.clearToggleSafetyTimer();
+          this.onStopRecording();
+        }
       }
       return;
     }
@@ -244,17 +248,22 @@ export class HotkeyManager {
     this.modalActor = actor;
     this.modalGrab = grab;
 
-    this.keyPressSignalId = actor.connect('key-press-event', (_actor, event: Clutter.Event) => {
-      if (event.get_key_symbol() === Clutter.KEY_Escape) {
-        this.holdGuard.handleCancel();
+    // Assign stage key focus so Wayland key events are delivered to the modal actor.
+    actor.grab_key_focus();
+
+    this.capturedEventSignalId = actor.connect('captured-event', (_actor, event: Clutter.Event) => {
+      const eventType = event.type();
+      if (eventType === Clutter.EventType.KEY_PRESS) {
+        if (event.get_key_symbol() === Clutter.KEY_Escape) {
+          this.holdGuard.handleCancel();
+        }
         return Clutter.EVENT_STOP;
       }
-      return Clutter.EVENT_STOP;
-    });
-
-    this.keyReleaseSignalId = actor.connect('key-release-event', () => {
-      this.holdGuard.handleKeyRelease();
-      return Clutter.EVENT_STOP;
+      if (eventType === Clutter.EventType.KEY_RELEASE) {
+        this.holdGuard.handleKeyRelease();
+        return Clutter.EVENT_STOP;
+      }
+      return Clutter.EVENT_PROPAGATE;
     });
 
     return true;
@@ -267,17 +276,12 @@ export class HotkeyManager {
     this.modalGrab = null;
 
     if (actor) {
-      if (this.keyPressSignalId !== null) {
-        actor.disconnect(this.keyPressSignalId);
-        this.keyPressSignalId = null;
-      }
-      if (this.keyReleaseSignalId !== null) {
-        actor.disconnect(this.keyReleaseSignalId);
-        this.keyReleaseSignalId = null;
+      if (this.capturedEventSignalId !== null) {
+        actor.disconnect(this.capturedEventSignalId);
+        this.capturedEventSignalId = null;
       }
     } else {
-      this.keyPressSignalId = null;
-      this.keyReleaseSignalId = null;
+      this.capturedEventSignalId = null;
     }
 
     if (grab) {
