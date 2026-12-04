@@ -62,11 +62,11 @@ function readBytesAsync(
   });
 }
 
-function writeAllAsync(
+function writeBytesOnceAsync(
   stream: Gio.OutputStream,
   bytes: Uint8Array,
   cancellable: Gio.Cancellable,
-): Promise<void> {
+): Promise<number> {
   return new Promise((resolve, reject) => {
     stream.write_bytes_async(
       new GLib.Bytes(bytes),
@@ -74,14 +74,32 @@ function writeAllAsync(
       cancellable,
       (_src, res) => {
         try {
-          stream.write_bytes_finish(res);
-          resolve();
+          resolve(stream.write_bytes_finish(res));
         } catch (err) {
           reject(err);
         }
       },
     );
   });
+}
+
+async function writeAllAsync(
+  stream: Gio.OutputStream,
+  bytes: Uint8Array,
+  cancellable: Gio.Cancellable,
+): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.length) {
+    if (cancellable.is_cancelled()) {
+      throw new DownloadCancelledError();
+    }
+    const slice = offset === 0 ? bytes : bytes.subarray(offset);
+    const written = await writeBytesOnceAsync(stream, slice, cancellable);
+    if (written <= 0) {
+      throw new ModelDownloadError('Short write returned 0 bytes while saving model archive');
+    }
+    offset += written;
+  }
 }
 
 function sendSoupRequestAsync(
