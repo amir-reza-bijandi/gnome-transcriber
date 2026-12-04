@@ -1,3 +1,7 @@
+.transcriber-overlay {
+  spacing: 8px;
+}
+
 .transcriber-pill {
   border-radius: 999px;
   padding: 8px 16px;
@@ -11,44 +15,26 @@
 }
 
 .transcriber-pill StLabel:ltr,
-.transcriber-pill StLabel:rtl {
+.transcriber-pill StLabel:rtl,
+.transcriber-preview-card StLabel:ltr,
+.transcriber-preview-card StLabel:rtl {
   margin: 0;
-}
-
-.transcriber-pill-recording {
-  border: 1px solid -st-accent-color;
 }
 
 .transcriber-pill-recording .transcriber-pill-icon {
   color: -st-accent-color;
 }
 
-.transcriber-pill-transcribing {
-  border: 1px solid -st-accent-color;
-}
-
 .transcriber-pill-transcribing .transcriber-pill-icon {
   color: -st-accent-color;
-}
-
-.transcriber-pill-postprocessing {
-  border: 1px solid -st-accent-color;
 }
 
 .transcriber-pill-postprocessing .transcriber-pill-icon {
   color: -st-accent-color;
 }
 
-.transcriber-pill-outputting {
-  border: 1px solid -st-accent-color;
-}
-
 .transcriber-pill-outputting .transcriber-pill-icon {
   color: -st-accent-color;
-}
-
-.transcriber-pill-error {
-  border: 1px solid #e01b24;
 }
 
 .transcriber-pill-error .transcriber-pill-icon,
@@ -73,19 +59,15 @@
   font-weight: 500;
 }
 
-.transcriber-pill-preview-box {
-  spacing: 8px;
-}
-
-.transcriber-pill-divider {
-  width: 1px;
-  height: 18px;
-  background-color: currentColor;
-  opacity: 0.22;
+.transcriber-preview-card {
+  border-radius: 14px;
+  padding: 8px 14px;
+  margin: 0;
+  max-width: 480px;
 }
 
 .transcriber-pill-preview {
-  max-width: 480px;
+  max-width: 452px;
   font-size: 13px;
 }
 

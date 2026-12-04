@@ -85,6 +85,7 @@ export default class TranscriberExtension extends Extension {
     this.pill = new FloatingPill({
       position: this.readPillPosition(),
       livePreviewEnabled: settings.get_boolean('live-preview-enabled'),
+      livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
     });
 
     const historyAdapter: SessionHistoryStore = {
@@ -243,6 +244,9 @@ export default class TranscriberExtension extends Extension {
       }),
       settings.connect('changed::live-preview-enabled', () => {
         this.pill?.setLivePreviewEnabled(settings.get_boolean('live-preview-enabled'));
+      }),
+      settings.connect('changed::live-preview-max-lines', () => {
+        this.pill?.setLivePreviewMaxLines(settings.get_int('live-preview-max-lines'));
       }),
       settings.connect('changed::panel-indicator-enabled', () => {
         this.syncPanelIndicator();

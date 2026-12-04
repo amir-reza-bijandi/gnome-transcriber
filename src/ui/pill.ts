@@ -15,6 +15,14 @@ const PILL_TOP_MARGIN = 48;
 const ERROR_AUTO_HIDE_MS = 3500;
 const STATUS_PULSE_INTERVAL_MS = 350;
 const MAX_ERROR_MESSAGE_LENGTH = 96;
+const DEFAULT_LIVE_PREVIEW_MAX_LINES = 3;
+const MIN_LIVE_PREVIEW_LINES = 1;
+const MAX_LIVE_PREVIEW_LINES = 6;
+const PREVIEW_LINE_HEIGHT_PX = 19;
+const OVERLAY_SHOW_DURATION_MS = 160;
+const OVERLAY_HIDE_DURATION_MS = 140;
+const OVERLAY_SLIDE_OFFSET_PX = 8;
+const BAR_ANIMATION_DURATION_MS = 75;
 
 const STATE_STYLE_CLASSES = [
   'transcriber-pill-recording',
@@ -31,6 +39,7 @@ const LTR_CHAR_REGEX = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
 export interface FloatingPillOptions {
   position?: PillPosition;
   livePreviewEnabled?: boolean;
+  livePreviewMaxLines?: number;
 }
 
 /**
@@ -84,6 +93,7 @@ function truncateText(text: string, maxLength: number): string {
  */
 export class FloatingPill {
   private readonly container: St.BoxLayout;
+  private readonly pillBox: St.BoxLayout;
   private readonly icon: St.Icon;
   private readonly barsBox: St.BoxLayout;
   private readonly bars: St.Widget[] = [];
@@ -95,8 +105,10 @@ export class FloatingPill {
   private state: SessionState = 'IDLE';
   private position: PillPosition;
   private livePreviewEnabled: boolean;
+  private livePreviewMaxLines: number;
   private lastCommitted = '';
   private lastDraft = '';
+  private isShowing = false;
 
   private errorHideTimerId: number | null = null;
   private pulseTimerId: number | null = null;
@@ -108,13 +120,25 @@ export class FloatingPill {
   constructor(options: FloatingPillOptions = {}) {
     this.position = options.position ?? 'bottom';
     this.livePreviewEnabled = options.livePreviewEnabled ?? true;
+    this.livePreviewMaxLines = this.clampPreviewLines(
+      options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
+    );
 
     this.container = new St.BoxLayout({
+      style_class: 'transcriber-overlay',
+      vertical: true,
+      reactive: false,
+      can_focus: false,
+      visible: false,
+      opacity: 0,
+      x_align: Clutter.ActorAlign.CENTER,
+    });
+
+    this.pillBox = new St.BoxLayout({
       style_class: 'osd-window transcriber-pill',
       vertical: false,
       reactive: false,
       can_focus: false,
-      visible: false,
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
@@ -125,7 +149,7 @@ export class FloatingPill {
       style_class: 'transcriber-pill-icon',
       y_align: Clutter.ActorAlign.CENTER,
     });
-    this.container.add_child(this.icon);
+    this.pillBox.add_child(this.icon);
 
     this.barsBox = new St.BoxLayout({
       style_class: 'transcriber-pill-bars',
@@ -141,7 +165,7 @@ export class FloatingPill {
       this.bars.push(bar);
       this.barsBox.add_child(bar);
     }
-    this.container.add_child(this.barsBox);
+    this.pillBox.add_child(this.barsBox);
 
     this.statusLabel = new St.Label({
       text: '',
@@ -151,30 +175,28 @@ export class FloatingPill {
     });
     this.statusLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
     this.statusLabel.clutter_text.single_line_mode = true;
-    this.container.add_child(this.statusLabel);
+    this.pillBox.add_child(this.statusLabel);
+
+    this.container.add_child(this.pillBox);
 
     this.previewBox = new St.BoxLayout({
-      style_class: 'transcriber-pill-preview-box',
+      style_class: 'osd-window transcriber-preview-card',
       vertical: false,
-      y_align: Clutter.ActorAlign.CENTER,
+      x_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
-
-    const divider = new St.Widget({
-      style_class: 'transcriber-pill-divider',
-      y_align: Clutter.ActorAlign.CENTER,
-    });
-    this.previewBox.add_child(divider);
 
     this.previewLabel = new St.Label({
       text: '',
       style_class: 'transcriber-pill-preview',
-      y_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.START,
     });
     this.previewLabel.clutter_text.ellipsize = Pango.EllipsizeMode.START;
-    this.previewLabel.clutter_text.line_wrap = false;
-    this.previewLabel.clutter_text.single_line_mode = true;
+    this.previewLabel.clutter_text.line_wrap = true;
+    this.previewLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+    this.previewLabel.clutter_text.single_line_mode = false;
     this.previewLabel.clutter_text.use_markup = true;
+    this.applyPreviewMaxLinesStyle();
     this.previewBox.add_child(this.previewLabel);
     this.container.add_child(this.previewBox);
 
@@ -199,13 +221,13 @@ export class FloatingPill {
     if (state === 'IDLE') {
       this.resetBars();
       this.clearLivePreview();
-      this.container.hide();
+      this.hideOverlay();
       return;
     }
 
     switch (state) {
       case 'RECORDING': {
-        this.container.add_style_class_name('transcriber-pill-recording');
+        this.pillBox.add_style_class_name('transcriber-pill-recording');
         this.icon.icon_name = 'audio-input-microphone-symbolic';
         this.barsBox.show();
         this.statusLabel.hide();
@@ -214,7 +236,7 @@ export class FloatingPill {
         break;
       }
       case 'TRANSCRIBING': {
-        this.container.add_style_class_name('transcriber-pill-transcribing');
+        this.pillBox.add_style_class_name('transcriber-pill-transcribing');
         this.icon.icon_name = 'emblem-synchronizing-symbolic';
         this.barsBox.hide();
         this.previewBox.hide();
@@ -223,7 +245,7 @@ export class FloatingPill {
         break;
       }
       case 'POST_PROCESSING': {
-        this.container.add_style_class_name('transcriber-pill-postprocessing');
+        this.pillBox.add_style_class_name('transcriber-pill-postprocessing');
         this.icon.icon_name = 'document-edit-symbolic';
         this.barsBox.hide();
         this.previewBox.hide();
@@ -232,7 +254,7 @@ export class FloatingPill {
         break;
       }
       case 'OUTPUTTING': {
-        this.container.add_style_class_name('transcriber-pill-outputting');
+        this.pillBox.add_style_class_name('transcriber-pill-outputting');
         this.icon.icon_name = 'object-select-symbolic';
         this.barsBox.hide();
         this.previewBox.hide();
@@ -241,7 +263,7 @@ export class FloatingPill {
         break;
       }
       case 'ERROR': {
-        this.container.add_style_class_name('transcriber-pill-error');
+        this.pillBox.add_style_class_name('transcriber-pill-error');
         this.icon.icon_name = 'dialog-error-symbolic';
         this.barsBox.hide();
         this.previewBox.hide();
@@ -273,7 +295,13 @@ export class FloatingPill {
 
       const bar = this.bars[i];
       if (bar) {
-        bar.set_height(Math.round(MIN_BAR_HEIGHT + next * heightSpan));
+        const targetHeight = Math.round(MIN_BAR_HEIGHT + next * heightSpan);
+        bar.remove_all_transitions();
+        bar.ease({
+          height: targetHeight,
+          duration: BAR_ANIMATION_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
       }
     }
   }
@@ -297,6 +325,18 @@ export class FloatingPill {
     this.renderLivePreview();
   }
 
+  setLivePreviewMaxLines(maxLines: number): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.livePreviewMaxLines = this.clampPreviewLines(maxLines);
+    this.applyPreviewMaxLinesStyle();
+    if (this.container.visible && this.previewBox.visible) {
+      this.reposition();
+    }
+  }
+
   setPosition(position: PillPosition): void {
     if (this.destroyed) {
       return;
@@ -314,6 +354,10 @@ export class FloatingPill {
 
     this.clearErrorTimer();
     this.clearPulseTimer();
+    this.container.remove_all_transitions();
+    for (const bar of this.bars) {
+      bar.remove_all_transitions();
+    }
 
     if (this.monitorsChangedId !== null) {
       Main.layoutManager.disconnect(this.monitorsChangedId);
@@ -384,6 +428,7 @@ export class FloatingPill {
       this.smoothedLevels[i] = 0;
       const bar = this.bars[i];
       if (bar) {
+        bar.remove_all_transitions();
         bar.set_height(MIN_BAR_HEIGHT);
       }
     }
@@ -391,7 +436,7 @@ export class FloatingPill {
 
   private clearStateClasses(): void {
     for (const cls of STATE_STYLE_CLASSES) {
-      this.container.remove_style_class_name(cls);
+      this.pillBox.remove_style_class_name(cls);
     }
   }
 
@@ -425,7 +470,7 @@ export class FloatingPill {
     this.errorHideTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ERROR_AUTO_HIDE_MS, () => {
       this.errorHideTimerId = null;
       if (!this.destroyed && this.state === 'ERROR') {
-        this.container.hide();
+        this.hideOverlay();
       }
       return GLib.SOURCE_REMOVE;
     });
@@ -438,14 +483,67 @@ export class FloatingPill {
     }
   }
 
+  private clampPreviewLines(lines: number): number {
+    if (!Number.isFinite(lines)) {
+      return DEFAULT_LIVE_PREVIEW_MAX_LINES;
+    }
+    return Math.max(MIN_LIVE_PREVIEW_LINES, Math.min(MAX_LIVE_PREVIEW_LINES, Math.round(lines)));
+  }
+
+  private applyPreviewMaxLinesStyle(): void {
+    const maxHeightPx = this.livePreviewMaxLines * PREVIEW_LINE_HEIGHT_PX;
+    this.previewLabel.set_style(`max-height: ${maxHeightPx}px;`);
+  }
+
+  private showOverlay(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.reposition();
+    if (!this.isShowing) {
+      this.isShowing = true;
+      this.container.remove_all_transitions();
+      this.container.opacity = 0;
+      this.container.translation_y =
+        this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX;
+      this.container.show();
+      this.container.ease({
+        opacity: 255,
+        translationY: 0,
+        duration: OVERLAY_SHOW_DURATION_MS,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      });
+    } else {
+      this.container.show();
+    }
+  }
+
+  private hideOverlay(): void {
+    if (this.destroyed || (!this.isShowing && !this.container.visible)) {
+      return;
+    }
+    this.isShowing = false;
+    this.container.remove_all_transitions();
+    this.container.ease({
+      opacity: 0,
+      translationY: this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX,
+      duration: OVERLAY_HIDE_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onComplete: () => {
+        if (!this.destroyed && !this.isShowing) {
+          this.container.hide();
+        }
+      },
+    });
+  }
+
   private syncVisibilityAndPosition(): void {
     if (this.position === 'hidden' || this.state === 'IDLE') {
-      this.container.hide();
+      this.hideOverlay();
       return;
     }
 
-    this.container.show();
-    this.reposition();
+    this.showOverlay();
   }
 
   private reposition(): void {
