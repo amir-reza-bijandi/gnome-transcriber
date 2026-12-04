@@ -1,0 +1,8 @@
+dist/
+node_modules/
+helper/
+docs/
+.superpowers/
+pnpm-lock.yaml
+schemas/gschemas.compiled
+LICENSE

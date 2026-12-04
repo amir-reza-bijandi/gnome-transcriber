@@ -1,0 +1,37 @@
+{
+  "name": "transcriber",
+  "version": "0.1.0",
+  "description": "On-device speech-to-text for GNOME Shell powered by tinyasr and tinylid with LLM post-processing.",
+  "license": "GPL-3.0-or-later",
+  "author": "arb",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "schemas": "glib-compile-schemas schemas/",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.0",
+    "@commitlint/config-conventional": "^19.8.0",
+    "@eslint/js": "^9.24.0",
+    "@girs/adw-1": "^5.6.0",
+    "@girs/gnome-shell": "^50.0.4",
+    "@girs/gtk-4.0": "^5.6.0",
+    "@girs/secret-1": "^5.6.0",
+    "@girs/soup-3.0": "^5.6.0",
+    "esbuild": "^0.25.2",
+    "eslint": "^9.24.0",
+    "eslint-config-prettier": "^10.1.2",
+    "lefthook": "^1.11.12",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.1",
+    "vitest": "^3.1.1"
+  }
+}

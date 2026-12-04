@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.transcriber" path="/org/gnome/shell/extensions/transcriber/">
+    <!-- General -->
+    <key name="record-hotkey" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;space']</default>
+      <summary>Primary record hotkey</summary>
+      <description>Keybinding(s) to start or stop dictation.</description>
+    </key>
+
+    <key name="cancel-hotkey" type="as">
+      <default>['Escape']</default>
+      <summary>Cancel dictation hotkey</summary>
+      <description>Keybinding(s) to cancel an active recording or transcription.</description>
+    </key>
+
+    <key name="invert-postprocess-hotkey" type="as">
+      <default>[]</default>
+      <summary>Invert post-processing hotkey</summary>
+      <description>Optional keybinding to trigger dictation with post-processing inverted for that run.</description>
+    </key>
+
+    <key name="activation-mode" type="s">
+      <choices>
+        <choice value="toggle"/>
+        <choice value="hold"/>
+      </choices>
+      <default>'toggle'</default>
+      <summary>Hotkey activation mode</summary>
+      <description>Whether the record hotkey toggles recording or acts as push-to-talk while held.</description>
+    </key>
+
+    <key name="mic-device" type="s">
+      <default>''</default>
+      <summary>Microphone device</summary>
+      <description>PipeWire/PulseAudio source name to record from, or empty for the system default.</description>
+    </key>
+
+    <key name="output-mode" type="s">
+      <choices>
+        <choice value="direct-paste"/>
+        <choice value="clipboard-only"/>
+        <choice value="direct-type"/>
+      </choices>
+      <default>'direct-paste'</default>
+      <summary>Transcription output mode</summary>
+      <description>How completed transcriptions are delivered to the active application.</description>
+    </key>
+
+    <key name="preserve-clipboard" type="b">
+      <default>true</default>
+      <summary>Preserve clipboard after direct paste</summary>
+      <description>Keep transcribed text in the clipboard when true, or restore prior clipboard contents when false.</description>
+    </key>
+
+    <key name="paste-delay-ms" type="i">
+      <range min="0" max="2000"/>
+      <default>50</default>
+      <summary>Paste delay in milliseconds</summary>
+      <description>Delay before synthesizing the paste shortcut after copying text to the clipboard.</description>
+    </key>
+
+    <key name="terminal-classes" type="as">
+      <default>['org.gnome.Console', 'org.gnome.Terminal', 'com.mitchellh.ghostty', 'Alacritty', 'kitty', 'foot', 'wezterm', 'org.wezfurlong.wezterm', 'Tilix', 'terminator', 'konsole', 'Ptyxis', 'org.gnome.Ptyxis']</default>
+      <summary>Terminal WM_CLASS list</summary>
+      <description>Window classes that receive Ctrl+Shift+V instead of Ctrl+V during direct paste.</description>
+    </key>
+
+    <key name="pill-position" type="s">
+      <choices>
+        <choice value="bottom"/>
+        <choice value="top"/>
+        <choice value="hidden"/>
+      </choices>
+      <default>'bottom'</default>
+      <summary>Floating pill position</summary>
+      <description>Screen anchor position for the floating dictation pill.</description>
+    </key>
+
+    <key name="live-preview-enabled" type="b">
+      <default>true</default>
+      <summary>Live transcription preview</summary>
+      <description>Stream partial transcription text inside the floating pill while recording.</description>
+    </key>
+
+    <key name="panel-indicator-enabled" type="b">
+      <default>true</default>
+      <summary>Top panel indicator</summary>
+      <description>Show the Transcriber status icon and quick menu in the GNOME Shell top bar.</description>
+    </key>
+
+    <key name="max-recording-seconds" type="i">
+      <range min="10" max="600"/>
+      <default>180</default>
+      <summary>Maximum recording duration (seconds)</summary>
+      <description>Safety cap after which an active recording automatically stops.</description>
+    </key>
+
+    <!-- Languages -->
+    <key name="language-mode" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="pinned"/>
+      </choices>
+      <default>'pinned'</default>
+      <summary>Language selection mode</summary>
+      <description>Use automatic language detection (tinylid) or a pinned language pack.</description>
+    </key>
+
+    <key name="active-language-pack" type="s">
+      <default>'en-fa'</default>
+      <summary>Active language pack ID</summary>
+      <description>Default or pinned tinyasr language pack identifier.</description>
+    </key>
+
+    <!-- Post-Processing -->
+    <key name="postprocess-enabled" type="b">
+      <default>false</default>
+      <summary>Enable LLM post-processing</summary>
+      <description>Send raw transcriptions to an LLM provider for cleanup before output.</description>
+    </key>
+
+    <key name="postprocess-provider" type="s">
+      <choices>
+        <choice value="openai"/>
+        <choice value="gemini"/>
+        <choice value="anthropic"/>
+      </choices>
+      <default>'openai'</default>
+      <summary>Post-processing provider</summary>
+      <description>LLM API dialect used for post-processing requests.</description>
+    </key>
+
+    <key name="postprocess-base-url" type="s">
+      <default>'https://api.openai.com/v1'</default>
+      <summary>Post-processing API base URL</summary>
+      <description>Base URL for the selected post-processing provider.</description>
+    </key>
+
+    <key name="postprocess-model" type="s">
+      <default>'gpt-4o-mini'</default>
+      <summary>Post-processing model</summary>
+      <description>Model identifier sent to the post-processing provider.</description>
+    </key>
+
+    <key name="postprocess-thinking-level" type="s">
+      <choices>
+        <choice value="off"/>
+        <choice value="minimal"/>
+        <choice value="low"/>
+        <choice value="medium"/>
+        <choice value="high"/>
+      </choices>
+      <default>'off'</default>
+      <summary>Post-processing thinking level</summary>
+      <description>Unified reasoning/thinking effort level mapped per provider.</description>
+    </key>
+
+    <key name="postprocess-prompt-id" type="s">
+      <default>'clean-dictation'</default>
+      <summary>Active post-processing prompt preset ID</summary>
+      <description>Identifier of the selected system prompt preset.</description>
+    </key>
+
+    <key name="postprocess-prompts-json" type="s">
+      <default>'[]'</default>
+      <summary>Custom post-processing prompt presets (JSON)</summary>
+      <description>JSON-serialized array of user-editable post-processing prompt presets.</description>
+    </key>
+
+    <key name="postprocess-timeout-sec" type="i">
+      <range min="5" max="120"/>
+      <default>30</default>
+      <summary>Post-processing HTTP timeout (seconds)</summary>
+      <description>Request timeout before falling back or reporting a post-processing failure.</description>
+    </key>
+
+    <key name="postprocess-fallback-raw" type="b">
+      <default>true</default>
+      <summary>Fallback to raw text on post-processing failure</summary>
+      <description>Output the raw local transcription when LLM post-processing fails.</description>
+    </key>
+
+    <key name="postprocess-api-key-fallback" type="s">
+      <default>''</default>
+      <summary>Fallback API key storage</summary>
+      <description>Used only when GNOME Keyring (libsecret) is unavailable.</description>
+    </key>
+
+    <!-- History -->
+    <key name="history-max-entries" type="i">
+      <range min="10" max="5000"/>
+      <default>200</default>
+      <summary>Maximum history entries</summary>
+      <description>Maximum number of dictation history records retained on disk.</description>
+    </key>
+
+    <key name="history-save-failed-audio" type="b">
+      <default>false</default>
+      <summary>Retain failed recording audio</summary>
+      <description>Save the WAV clip when transcription fails so it can be retried from History.</description>
+    </key>
+  </schema>
+</schemalist>

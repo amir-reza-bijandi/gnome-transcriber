@@ -1,0 +1,18 @@
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      run: pnpm run lint
+    format:
+      run: pnpm run format:check
+    typecheck:
+      run: pnpm run typecheck
+    rust-fmt:
+      run: '[ ! -f helper/Cargo.toml ] || cargo fmt --manifest-path helper/Cargo.toml --check'
+    rust-clippy:
+      run: '[ ! -f helper/Cargo.toml ] || cargo clippy --manifest-path helper/Cargo.toml -- -D warnings'
+
+commit-msg:
+  commands:
+    commitlint:
+      run: pnpm exec commitlint --edit {1}

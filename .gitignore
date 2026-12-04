@@ -1,0 +1,7 @@
+node_modules/
+dist/
+helper/target/
+schemas/gschemas.compiled
+.DS_Store
+*.part
+.superpowers/
