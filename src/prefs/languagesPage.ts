@@ -54,12 +54,11 @@ export function buildLanguagesPage(
   const modeGroup = new Adw.PreferencesGroup({
     title: 'Language Mode',
     description:
-      'The English + Persian (en-fa) pack handles both English and Persian in a single model. silero_vad.onnx (~1.8 MiB) is installed automatically on your first language pack download.',
+      'English + Persian (en-fa) handles both languages in one pack. Silero VAD is installed automatically with your first pack.',
   });
 
   const modeRow = new Adw.ComboRow({
     title: 'Selection Mode',
-    subtitle: 'Use a pinned language pack or detect language automatically via tinylid',
     model: Gtk.StringList.new(LANGUAGE_MODES.map((m) => m.label)),
   });
 
@@ -73,9 +72,8 @@ export function buildLanguagesPage(
     icon_name: 'dialog-warning-symbolic',
     css_classes: ['warning'],
     valign: Gtk.Align.CENTER,
-    visible: false,
   });
-  lidRow.add_prefix(lidWarningIcon);
+  let lidWarningAttached = false;
 
   const lidDownloadBtn = new Gtk.Button({
     label: 'Download',
@@ -136,7 +134,14 @@ export function buildLanguagesPage(
     const showRow = isAuto || downloading;
 
     lidRow.set_visible(showRow);
-    lidWarningIcon.set_visible(!installed && !downloading);
+    const shouldShowWarning = !installed && !downloading;
+    if (shouldShowWarning && !lidWarningAttached) {
+      lidRow.add_prefix(lidWarningIcon);
+      lidWarningAttached = true;
+    } else if (!shouldShowWarning && lidWarningAttached) {
+      lidRow.remove(lidWarningIcon);
+      lidWarningAttached = false;
+    }
 
     if (downloading) {
       lidRow.set_subtitle(`${formatMiB(TINYLID_META.approxSizeBytes)} • Downloading…`);
@@ -252,8 +257,7 @@ export function buildLanguagesPage(
 
   // --- tinyasr 12-Pack Catalog Group ---
   const packsGroup = new Adw.PreferencesGroup({
-    title: 'Speech Recognition Language Packs (tinyasr)',
-    description: 'Download one or more on-device packs and select your active/default pack.',
+    title: 'Language Packs',
   });
 
   let firstRadio: Gtk.CheckButton | null = null;

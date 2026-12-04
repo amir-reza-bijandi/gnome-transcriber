@@ -92,14 +92,16 @@ function createShortcutRow(
   settings: Gio.Settings,
   key: string,
   title: string,
-  subtitle: string,
+  subtitle: string | undefined,
   registerCleanup: (fn: () => void) => void,
 ): Adw.ActionRow {
   const row = new Adw.ActionRow({
     title,
-    subtitle,
     activatable: true,
   });
+  if (subtitle) {
+    row.set_subtitle(subtitle);
+  }
 
   const shortcutLabel = new Gtk.ShortcutLabel({
     disabled_text: 'Disabled',
@@ -260,42 +262,38 @@ export function buildGeneralPage(
   // --- Hotkeys & Activation ---
   const shortcutsGroup = new Adw.PreferencesGroup({
     title: 'Shortcuts & Activation',
-    description: 'Configure global hotkeys and recording behavior.',
   });
 
   shortcutsGroup.add(
-    createShortcutRow(
-      settings,
-      'record-hotkey',
-      'Record Hotkey',
-      'Start or stop dictation',
-      registerCleanup,
-    ),
+    createShortcutRow(settings, 'record-hotkey', 'Record Hotkey', undefined, registerCleanup),
   );
   shortcutsGroup.add(
     createShortcutRow(
       settings,
       'invert-postprocess-hotkey',
       'Invert Post-Processing Hotkey',
-      'Optional one-off shortcut that flips LLM post-processing for that recording',
+      'Flips LLM post-processing for a single recording',
       registerCleanup,
     ),
   );
   shortcutsGroup.add(
-    createShortcutRow(
-      settings,
-      'cancel-hotkey',
-      'Cancel Hotkey',
-      'Cancel an active recording or transcription',
-      registerCleanup,
-    ),
+    createShortcutRow(settings, 'cancel-hotkey', 'Cancel Hotkey', undefined, registerCleanup),
   );
   shortcutsGroup.add(
     createShortcutRow(
       settings,
       'cycle-preset-hotkey',
       'Switch Prompt Preset',
-      'Cycle through post-processing prompt presets and show an OSD',
+      undefined,
+      registerCleanup,
+    ),
+  );
+  shortcutsGroup.add(
+    createShortcutRow(
+      settings,
+      'cycle-provider-preset-hotkey',
+      'Switch Provider Preset',
+      undefined,
       registerCleanup,
     ),
   );
@@ -304,7 +302,7 @@ export function buildGeneralPage(
       settings,
       'activation-mode',
       'Activation Mode',
-      'Toggle mode or Push-to-Talk while holding the record shortcut',
+      undefined,
       ACTIVATION_MODES,
       registerCleanup,
     ),
@@ -315,7 +313,6 @@ export function buildGeneralPage(
   // --- Audio & Microphone ---
   const audioGroup = new Adw.PreferencesGroup({
     title: 'Audio Input',
-    description: 'Select the PipeWire/PulseAudio microphone source and recording safety limit.',
   });
 
   let micSources: MicSource[] = [{ id: '', label: 'Default (System)' }];
@@ -326,7 +323,6 @@ export function buildGeneralPage(
 
   const micRow = new Adw.ComboRow({
     title: 'Microphone',
-    subtitle: 'System default or a specific input source',
     model: Gtk.StringList.new(micSources.map((s) => s.label)),
   });
 
@@ -404,7 +400,6 @@ export function buildGeneralPage(
 
   const maxDurationRow = new Adw.SpinRow({
     title: 'Maximum Recording Duration (s)',
-    subtitle: 'Safety cap after which recording stops automatically',
     adjustment: new Gtk.Adjustment({
       lower: 10,
       upper: 600,
@@ -422,8 +417,7 @@ export function buildGeneralPage(
   // --- Output & Paste ---
   const outputGroup = new Adw.PreferencesGroup({
     title: 'Output & Paste',
-    description:
-      'Direct Paste is recommended on Wayland, especially for Persian and non-Latin Unicode text.',
+    description: 'Direct Paste is recommended on Wayland for Persian and Unicode text.',
   });
 
   outputGroup.add(
@@ -431,7 +425,7 @@ export function buildGeneralPage(
       settings,
       'output-mode',
       'Output Mode',
-      'How completed transcriptions are delivered to the focused window',
+      undefined,
       OUTPUT_MODES,
       registerCleanup,
     ),
@@ -439,7 +433,6 @@ export function buildGeneralPage(
 
   const preserveClipboardRow = new Adw.SwitchRow({
     title: 'Keep Text in Clipboard',
-    subtitle: 'Keep transcribed text in the clipboard after direct paste or direct type',
   });
   settings.bind(
     'preserve-clipboard',
@@ -514,7 +507,7 @@ export function buildGeneralPage(
       settings,
       'pill-position',
       'Floating Pill Position',
-      'Screen anchor for the dictation status pill',
+      undefined,
       PILL_POSITIONS,
       registerCleanup,
     ),
@@ -522,14 +515,12 @@ export function buildGeneralPage(
 
   const livePreviewRow = new Adw.SwitchRow({
     title: 'Live Pill Text Preview',
-    subtitle: 'Show partial transcription text below the floating pill while recording',
   });
   settings.bind('live-preview-enabled', livePreviewRow, 'active', Gio.SettingsBindFlags.DEFAULT);
   uiGroup.add(livePreviewRow);
 
   const previewMaxLinesRow = new Adw.SpinRow({
     title: 'Live Preview Max Lines',
-    subtitle: 'Maximum wrapped lines shown in the preview box',
     adjustment: new Gtk.Adjustment({
       lower: 1,
       upper: 6,
@@ -548,7 +539,6 @@ export function buildGeneralPage(
 
   const panelIndicatorRow = new Adw.SwitchRow({
     title: 'Top Panel Indicator',
-    subtitle: 'Show the Transcriber status icon and quick menu in the GNOME Shell top bar',
   });
   settings.bind(
     'panel-indicator-enabled',
@@ -563,7 +553,7 @@ export function buildGeneralPage(
       settings,
       'panel-indicator-box',
       'Top Panel Section',
-      'Which section of the top bar holds the Transcriber icon',
+      undefined,
       PANEL_BOXES,
       registerCleanup,
     ),
@@ -571,7 +561,7 @@ export function buildGeneralPage(
 
   const panelOffsetRow = new Adw.SpinRow({
     title: 'Top Panel Position Offset',
-    subtitle: 'Order index within the selected top bar section (0 = leftmost)',
+    subtitle: '0 = leftmost',
     adjustment: new Gtk.Adjustment({
       lower: 0,
       upper: 30,
