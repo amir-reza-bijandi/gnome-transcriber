@@ -22,7 +22,7 @@
 }
 
 .transcriber-pill-recording .transcriber-pill-icon {
-  color: -st-accent-color;
+  color: inherit;
 }
 
 .transcriber-pill-transcribing .transcriber-pill-icon {
@@ -61,24 +61,26 @@
 
 .transcriber-pill-close {
   border-radius: 999px;
-  padding: 4px;
-  margin-left: 2px;
-  opacity: 0.72;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-left: 4px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  opacity: 1;
   transition-duration: 120ms;
 }
 
 .transcriber-pill-close:hover {
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.18);
 }
 
 .transcriber-pill-close:active {
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(255, 255, 255, 0.28);
 }
 
 .transcriber-pill-close StIcon {
-  icon-size: 14px;
+  icon-size: 12px;
 }
 
 .transcriber-preview-card {
@@ -103,6 +105,10 @@
 
 .transcriber-panel-recording {
   color: -st-accent-color;
+}
+
+.transcriber-panel-recording-time {
+  font-feature-settings: 'tnum';
 }
 
 .transcriber-panel-transcribing {

@@ -192,7 +192,7 @@ export class FloatingPill {
       y_align: Clutter.ActorAlign.CENTER,
       child: new St.Icon({
         icon_name: 'window-close-symbolic',
-        icon_size: 14,
+        icon_size: 12,
       }),
     });
     this.closeClickedId = this.closeButton.connect('clicked', () => {

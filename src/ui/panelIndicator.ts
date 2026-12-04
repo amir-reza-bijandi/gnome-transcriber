@@ -1,6 +1,9 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -50,6 +53,13 @@ function getCopyableText(entry: HistoryEntry): string {
   return entry.processedText?.trim() || entry.rawText.trim();
 }
 
+function formatRecordingElapsed(elapsedSec: number): string {
+  const clamped = Math.max(0, Math.floor(elapsedSec));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _settings: Gio.Settings;
   private readonly _onStartRecording: () => void;
@@ -60,7 +70,10 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _getRecentHistory?: () => readonly HistoryEntry[];
   private readonly _onCopyHistoryEntry?: (entry: HistoryEntry) => void;
 
+  private readonly _panelBox: St.BoxLayout;
   private readonly _icon: St.Icon;
+  private readonly _recordingPill: St.BoxLayout;
+  private readonly _recordingTimeLabel: St.Label;
   private readonly _recordItem: PopupMenu.PopupMenuItem;
   private readonly _languageSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _postProcessSwitch: PopupMenu.PopupSwitchMenuItem;
@@ -69,9 +82,12 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
   private readonly _settingsSignalIds: number[] = [];
   private _menuOpenSignalId: number | null = null;
+  private _capturedEventId: number | null = null;
   private _recordActivateId: number | null = null;
   private _postProcessToggleId: number | null = null;
   private _prefsActivateId: number | null = null;
+  private _recordingTimerId: number | null = null;
+  private _recordingStartedUs = 0;
 
   private _state: SessionState = 'IDLE';
   private _installedPacks: readonly string[] = [];
@@ -91,11 +107,54 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._getRecentHistory = options.getRecentHistory;
     this._onCopyHistoryEntry = options.onCopyHistoryEntry;
 
+    this._panelBox = new St.BoxLayout({
+      vertical: false,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     this._icon = new St.Icon({
       icon_name: 'audio-input-microphone-symbolic',
       style_class: 'system-status-icon transcriber-panel-icon transcriber-panel-idle',
     });
-    this.add_child(this._icon);
+    this._panelBox.add_child(this._icon);
+
+    this._recordingPill = new St.BoxLayout({
+      vertical: false,
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._recordingTimeLabel = new St.Label({
+      text: '0:00',
+      style_class: 'transcriber-panel-recording-time',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    const stopIcon = new St.Icon({
+      icon_name: 'media-playback-stop-symbolic',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    this._recordingPill.add_child(this._recordingTimeLabel);
+    this._recordingPill.add_child(stopIcon);
+    this._panelBox.add_child(this._recordingPill);
+
+    this.add_child(this._panelBox);
+
+    this._capturedEventId = this.connect('captured-event', (_actor, event: Clutter.Event) => {
+      if (this._destroyed || this._state !== 'RECORDING') {
+        return Clutter.EVENT_PROPAGATE;
+      }
+      const type = event.type();
+      if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) {
+        if (type === Clutter.EventType.BUTTON_PRESS && event.get_button() !== 1) {
+          return Clutter.EVENT_PROPAGATE;
+        }
+        if (this.menu instanceof PopupMenu.PopupMenu) {
+          this.menu.close(BoxPointer.PopupAnimation.NONE);
+        }
+        this._onStopRecording();
+        return Clutter.EVENT_STOP;
+      }
+      return Clutter.EVENT_PROPAGATE;
+    });
 
     this._recordItem = new PopupMenu.PopupMenuItem('Start Recording');
     this._recordActivateId = this._recordItem.connect('activate', () => {
@@ -166,6 +225,21 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this._icon.remove_style_class_name(cls);
     }
 
+    if (state === 'RECORDING') {
+      this.add_style_class_name('screen-recording-indicator');
+      this._icon.hide();
+      this._recordingPill.show();
+      this._startRecordingTimer();
+      if (this.menu instanceof PopupMenu.PopupMenu && this.menu.isOpen) {
+        this.menu.close(BoxPointer.PopupAnimation.NONE);
+      }
+    } else {
+      this.remove_style_class_name('screen-recording-indicator');
+      this._stopRecordingTimer();
+      this._recordingPill.hide();
+      this._icon.show();
+    }
+
     switch (state) {
       case 'IDLE':
         this._icon.icon_name = 'audio-input-microphone-symbolic';
@@ -229,6 +303,13 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       return;
     }
     this._destroyed = true;
+
+    this._stopRecordingTimer();
+
+    if (this._capturedEventId !== null) {
+      this.disconnect(this._capturedEventId);
+      this._capturedEventId = null;
+    }
 
     for (const id of this._settingsSignalIds) {
       this._settings.disconnect(id);
@@ -367,6 +448,30 @@ class PanelIndicatorImpl extends PanelMenu.Button {
         });
       }
       this._historySection.addMenuItem(item);
+    }
+  }
+
+  private _startRecordingTimer(): void {
+    this._stopRecordingTimer();
+    this._recordingStartedUs = GLib.get_monotonic_time();
+    this._recordingTimeLabel.text = formatRecordingElapsed(0);
+    this._recordingTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+      if (this._destroyed || this._state !== 'RECORDING') {
+        this._recordingTimerId = null;
+        return GLib.SOURCE_REMOVE;
+      }
+      const elapsedSec = Math.floor(
+        (GLib.get_monotonic_time() - this._recordingStartedUs) / 1_000_000,
+      );
+      this._recordingTimeLabel.text = formatRecordingElapsed(elapsedSec);
+      return GLib.SOURCE_CONTINUE;
+    });
+  }
+
+  private _stopRecordingTimer(): void {
+    if (this._recordingTimerId !== null) {
+      GLib.Source.remove(this._recordingTimerId);
+      this._recordingTimerId = null;
     }
   }
 
