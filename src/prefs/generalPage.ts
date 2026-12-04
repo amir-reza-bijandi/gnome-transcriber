@@ -133,44 +133,26 @@ function createShortcutRow(
   });
 
   const openCaptureDialog = (): void => {
-    const root = row.get_root();
-    const dialog = new Gtk.Window({
+    const dialog = new Adw.Dialog({
       title: `Set ${title}`,
-      modal: true,
-      resizable: false,
-      default_width: 360,
-      default_height: 150,
-    });
-    if (root instanceof Gtk.Window) {
-      dialog.set_transient_for(root);
-    }
-
-    const box = new Gtk.Box({
-      orientation: Gtk.Orientation.VERTICAL,
-      spacing: 12,
-      margin_top: 24,
-      margin_bottom: 24,
-      margin_start: 24,
-      margin_end: 24,
-      valign: Gtk.Align.CENTER,
-      halign: Gtk.Align.CENTER,
+      content_width: 380,
+      content_height: 220,
     });
 
-    const heading = new Gtk.Label({
-      label: `Press a key combination for "${title}"`,
-      wrap: true,
-      justify: Gtk.Justification.CENTER,
-      css_classes: ['title-4'],
+    const toolbarView = new Adw.ToolbarView();
+    toolbarView.add_top_bar(
+      new Adw.HeaderBar({
+        show_end_title_buttons: true,
+      }),
+    );
+
+    const statusPage = new Adw.StatusPage({
+      icon_name: 'input-keyboard-symbolic',
+      title: `Press a key combination for "${title}"`,
+      description: 'Press Escape to cancel or BackSpace to clear.',
     });
-    const hint = new Gtk.Label({
-      label: 'Press Escape to cancel or BackSpace to clear.',
-      wrap: true,
-      justify: Gtk.Justification.CENTER,
-      css_classes: ['dim-label'],
-    });
-    box.append(heading);
-    box.append(hint);
-    dialog.set_child(box);
+    toolbarView.set_content(statusPage);
+    dialog.set_child(toolbarView);
 
     const keyController = new Gtk.EventControllerKey();
     keyController.connect('key-pressed', (_ctrl, keyval, _keycode, state) => {
@@ -205,7 +187,7 @@ function createShortcutRow(
     });
 
     dialog.add_controller(keyController);
-    dialog.present();
+    dialog.present(row);
   };
 
   setButton.connect('clicked', openCaptureDialog);

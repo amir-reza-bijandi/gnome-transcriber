@@ -63,16 +63,28 @@ export function buildLanguagesPage(
     model: Gtk.StringList.new(LANGUAGE_MODES.map((m) => m.label)),
   });
 
-  const lidWarningBanner = new Adw.Banner({
-    title:
-      'Auto-Detect requires the tinylid Language Identifier (~3.9 MiB). Download it below to enable automatic switching.',
-    button_label: 'Download tinylid',
-    revealed: false,
+  const lidWarningRow = new Adw.ActionRow({
+    title: 'tinylid Model Required',
+    subtitle: 'Download the ~3.9 MiB language identifier to enable Auto-Detect',
+    visible: false,
   });
+  lidWarningRow.add_prefix(
+    new Gtk.Image({
+      icon_name: 'dialog-warning-symbolic',
+      css_classes: ['warning'],
+      valign: Gtk.Align.CENTER,
+    }),
+  );
+  const lidWarningDownloadBtn = new Gtk.Button({
+    label: 'Download',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['suggested-action', 'pill'],
+  });
+  lidWarningRow.add_suffix(lidWarningDownloadBtn);
 
   const syncLidWarning = (): void => {
     const isAuto = settings.get_string('language-mode') === 'auto';
-    lidWarningBanner.set_revealed(isAuto && !downloader.isTinylidInstalled());
+    lidWarningRow.set_visible(isAuto && !downloader.isTinylidInstalled());
   };
 
   let syncingMode = false;
@@ -106,7 +118,7 @@ export function buildLanguagesPage(
   });
 
   modeGroup.add(modeRow);
-  modeGroup.add(lidWarningBanner);
+  modeGroup.add(lidWarningRow);
   page.add(modeGroup);
 
   // --- Automatic Language Detection (tinylid) Group ---
@@ -231,7 +243,7 @@ export function buildLanguagesPage(
   };
 
   lidDownloadBtn.connect('clicked', startLidDownload);
-  lidWarningBanner.connect('button-clicked', startLidDownload);
+  lidWarningDownloadBtn.connect('clicked', startLidDownload);
 
   lidCancelBtn.connect('clicked', () => {
     lidCancellable?.cancel();
