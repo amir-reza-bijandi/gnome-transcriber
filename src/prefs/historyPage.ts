@@ -3,12 +3,18 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 import type { HistoryStore } from '../core/history.js';
-import type { HistoryEntry, HistoryStatus } from '../core/types.js';
+import {
+  formatHistoryProviderMeta,
+  getHistoryBadge,
+  getHistoryPostProcessAction,
+} from '../core/historyPresentation.js';
+import type { HistoryEntry } from '../core/types.js';
 import type { PostProcessor } from '../postprocess/index.js';
 import type { SecretStore } from '../postprocess/secrets.js';
 import { readActivePostProcessConfig, wrapGioPostProcessCancellable } from './postProcessPage.js';
 
 const MAX_SNIPPET_LENGTH = 80;
+const MAX_TEXT_PANE_HEIGHT = 140;
 
 function copyToClipboard(text: string): void {
   const display = Gdk.Display.get_default();
@@ -41,15 +47,51 @@ function formatSnippet(entry: HistoryEntry): string {
   return `${text.slice(0, MAX_SNIPPET_LENGTH - 1).trimEnd()}…`;
 }
 
-function getStatusBadgeInfo(status: HistoryStatus): { label: string; cssClass: string } {
-  switch (status) {
-    case 'ok':
-      return { label: 'OK', cssClass: 'success' };
-    case 'postprocess_failed':
-      return { label: 'Post-process failed', cssClass: 'warning' };
-    case 'transcription_failed':
-      return { label: 'Transcription failed', cssClass: 'error' };
-  }
+function buildBoundedTextPane(title: string, text: string): Gtk.Box {
+  const column = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    spacing: 4,
+    hexpand: true,
+  });
+
+  column.append(
+    new Gtk.Label({
+      label: title,
+      xalign: 0,
+      css_classes: ['caption-heading', 'dim-label'],
+    }),
+  );
+
+  const textLabel = new Gtk.Label({
+    label: text.length > 0 ? text : '(Empty)',
+    xalign: 0,
+    yalign: 0,
+    wrap: true,
+    selectable: true,
+    margin_top: 8,
+    margin_bottom: 8,
+    margin_start: 10,
+    margin_end: 10,
+  });
+
+  const scrolled = new Gtk.ScrolledWindow({
+    hscrollbar_policy: Gtk.PolicyType.NEVER,
+    vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
+    propagate_natural_height: true,
+    max_content_height: MAX_TEXT_PANE_HEIGHT,
+    hexpand: true,
+    child: textLabel,
+  });
+
+  const card = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    overflow: Gtk.Overflow.HIDDEN,
+    css_classes: ['card'],
+  });
+  card.append(scrolled);
+  column.append(card);
+
+  return column;
 }
 
 export function buildHistoryPage(
@@ -77,12 +119,11 @@ export function buildHistoryPage(
 
   // --- Storage Settings Group ---
   const storageGroup = new Adw.PreferencesGroup({
-    title: 'History Storage',
+    title: 'Storage',
   });
 
   const maxEntriesRow = new Adw.SpinRow({
     title: 'Maximum History Entries',
-    subtitle: 'Oldest entries are trimmed automatically when this limit is exceeded',
     adjustment: new Gtk.Adjustment({
       lower: 10,
       upper: 5000,
@@ -99,7 +140,6 @@ export function buildHistoryPage(
   // --- History Entries Group ---
   const entriesGroup = new Adw.PreferencesGroup({
     title: 'Recent Transcriptions',
-    description: 'Search, copy, retry post-processing, or remove past transcriptions.',
   });
 
   const headerActions = new Gtk.Box({
@@ -110,7 +150,7 @@ export function buildHistoryPage(
 
   const refreshBtn = new Gtk.Button({
     icon_name: 'view-refresh-symbolic',
-    tooltip_text: 'Refresh history from disk',
+    tooltip_text: 'Refresh history',
     css_classes: ['flat'],
   });
   const clearAllBtn = new Gtk.Button({
@@ -122,7 +162,7 @@ export function buildHistoryPage(
   entriesGroup.set_header_suffix(headerActions);
 
   const searchEntry = new Gtk.SearchEntry({
-    placeholder_text: 'Search raw text, processed text, or errors…',
+    placeholder_text: 'Search transcriptions…',
     hexpand: true,
     margin_bottom: 12,
   });
@@ -159,10 +199,6 @@ export function buildHistoryPage(
     if (entries.length === 0) {
       const emptyRow = new Adw.ActionRow({
         title: query.trim().length > 0 ? 'No matching transcriptions' : 'No transcription history',
-        subtitle:
-          query.trim().length > 0
-            ? 'Try a different search term.'
-            : 'Completed and failed dictation attempts will appear here.',
         activatable: false,
       });
       listBox.append(emptyRow);
@@ -178,13 +214,21 @@ export function buildHistoryPage(
     const langMeta = entry.detectedLanguage
       ? `${entry.languagePack} (${entry.detectedLanguage})`
       : entry.languagePack;
-    const subtitle = `${formatTimestamp(entry.timestamp)} • ${formatDuration(entry.durationMs)} • ${langMeta}`;
+    const subtitleParts = [
+      formatTimestamp(entry.timestamp),
+      formatDuration(entry.durationMs),
+      langMeta,
+    ];
+    const providerMeta = formatHistoryProviderMeta(entry);
+    if (providerMeta) {
+      subtitleParts.push(providerMeta);
+    }
 
     const row = new Adw.ExpanderRow({ use_markup: false });
     row.set_title(formatSnippet(entry));
-    row.set_subtitle(subtitle);
+    row.set_subtitle(subtitleParts.join(' • '));
 
-    const badgeInfo = getStatusBadgeInfo(entry.status);
+    const badgeInfo = getHistoryBadge(entry);
     const badge = new Gtk.Label({
       label: badgeInfo.label,
       valign: Gtk.Align.CENTER,
@@ -201,39 +245,33 @@ export function buildHistoryPage(
       margin_end: 12,
     });
 
-    if (entry.processedText && entry.processedText.trim().length > 0) {
+    const hasProcessed = Boolean(entry.processedText && entry.processedText.trim().length > 0);
+
+    if (hasProcessed) {
+      const columnsBox = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 12,
+        homogeneous: true,
+        hexpand: true,
+      });
+      columnsBox.append(buildBoundedTextPane('Processed', entry.processedText!));
+      columnsBox.append(buildBoundedTextPane('Raw', entry.rawText));
+      detailBox.append(columnsBox);
+    } else if (entry.rawText.trim().length > 0) {
+      detailBox.append(buildBoundedTextPane('Raw', entry.rawText));
+    }
+
+    if (entry.status === 'postprocess_failed') {
+      const metaDetail = providerMeta ? ` (${providerMeta})` : '';
       detailBox.append(
         new Gtk.Label({
-          label: 'Processed Text',
-          xalign: 0,
-          css_classes: ['caption-heading', 'dim-label'],
-        }),
-      );
-      detailBox.append(
-        new Gtk.Label({
-          label: entry.processedText,
+          label: `Transcription succeeded, but post-processing failed${metaDetail}.`,
           xalign: 0,
           wrap: true,
-          selectable: true,
+          css_classes: ['caption', 'warning'],
         }),
       );
     }
-
-    detailBox.append(
-      new Gtk.Label({
-        label: 'Raw Text',
-        xalign: 0,
-        css_classes: ['caption-heading', 'dim-label'],
-      }),
-    );
-    detailBox.append(
-      new Gtk.Label({
-        label: entry.rawText.length > 0 ? entry.rawText : '(Empty)',
-        xalign: 0,
-        wrap: true,
-        selectable: true,
-      }),
-    );
 
     if (entry.error && entry.error.trim().length > 0) {
       detailBox.append(
@@ -253,7 +291,7 @@ export function buildHistoryPage(
       margin_top: 4,
     });
 
-    if (entry.processedText && entry.processedText.trim().length > 0) {
+    if (hasProcessed) {
       const copyProcessedBtn = new Gtk.Button({
         label: 'Copy Processed',
       });
@@ -263,79 +301,92 @@ export function buildHistoryPage(
       actionsBox.append(copyProcessedBtn);
     }
 
-    const copyRawBtn = new Gtk.Button({
-      label: 'Copy Raw',
-      sensitive: entry.rawText.trim().length > 0,
-    });
-    copyRawBtn.connect('clicked', () => {
-      copyToClipboard(entry.rawText);
-    });
-    actionsBox.append(copyRawBtn);
+    if (entry.rawText.trim().length > 0) {
+      const copyRawBtn = new Gtk.Button({
+        label: 'Copy Raw',
+      });
+      copyRawBtn.connect('clicked', () => {
+        copyToClipboard(entry.rawText);
+      });
+      actionsBox.append(copyRawBtn);
+    }
 
-    const retryBtn = new Gtk.Button({
-      label: 'Retry Post-Processing',
-      sensitive: entry.rawText.trim().length > 0,
-    });
-    const retrySpinner = new Gtk.Spinner({
-      valign: Gtk.Align.CENTER,
-      visible: false,
-    });
+    const ppAction = getHistoryPostProcessAction(entry);
+    if (ppAction.visible) {
+      const retryBtn = new Gtk.Button({
+        label: ppAction.label,
+      });
+      const retrySpinner = new Gtk.Spinner({
+        valign: Gtk.Align.CENTER,
+        visible: false,
+      });
 
-    retryBtn.connect('clicked', () => {
-      const cancellable = new Gio.Cancellable();
-      activeRetries.add(cancellable);
+      retryBtn.connect('clicked', () => {
+        const cancellable = new Gio.Cancellable();
+        activeRetries.add(cancellable);
 
-      retryBtn.set_sensitive(false);
-      retrySpinner.set_visible(true);
-      retrySpinner.start();
+        retryBtn.set_sensitive(false);
+        retrySpinner.set_visible(true);
+        retrySpinner.start();
 
-      void readActivePostProcessConfig(settings, secretStore)
-        .then(async (config) => {
-          if (disposed || cancellable.is_cancelled()) {
-            return;
-          }
-          try {
-            const processed = await postProcessor.process(
-              entry.rawText,
-              config,
-              wrapGioPostProcessCancellable(cancellable),
-            );
+        void readActivePostProcessConfig(settings, secretStore)
+          .then(async (config) => {
             if (disposed || cancellable.is_cancelled()) {
               return;
             }
-            historyStore.load();
-            historyStore.update(entry.id, {
-              processedText: processed,
-              status: 'ok',
-              provider: config.provider,
-              thinkingLevel: config.thinkingLevel,
-              error: undefined,
-            });
-          } catch (err: unknown) {
-            if (disposed || cancellable.is_cancelled()) {
-              return;
+            try {
+              const processed = await postProcessor.process(
+                entry.rawText,
+                config,
+                wrapGioPostProcessCancellable(cancellable),
+              );
+              if (disposed || cancellable.is_cancelled()) {
+                return;
+              }
+              historyStore.load();
+              historyStore.update(entry.id, {
+                processedText: processed,
+                status: 'ok',
+                provider: config.provider,
+                model: config.model,
+                ...(config.providerPresetName
+                  ? { providerPresetName: config.providerPresetName }
+                  : {}),
+                ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+                thinkingLevel: config.thinkingLevel,
+                error: undefined,
+              });
+            } catch (err: unknown) {
+              if (disposed || cancellable.is_cancelled()) {
+                return;
+              }
+              historyStore.load();
+              historyStore.update(entry.id, {
+                status: 'postprocess_failed',
+                provider: config.provider,
+                model: config.model,
+                ...(config.providerPresetName
+                  ? { providerPresetName: config.providerPresetName }
+                  : {}),
+                ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+                thinkingLevel: config.thinkingLevel,
+                error: err instanceof Error ? err.message : String(err),
+              });
             }
-            historyStore.load();
-            historyStore.update(entry.id, {
-              status: 'postprocess_failed',
-              provider: config.provider,
-              thinkingLevel: config.thinkingLevel,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
-        })
-        .finally(() => {
-          activeRetries.delete(cancellable);
-          if (!disposed) {
-            retrySpinner.stop();
-            retrySpinner.set_visible(false);
-            renderEntries(false);
-          }
-        });
-    });
+          })
+          .finally(() => {
+            activeRetries.delete(cancellable);
+            if (!disposed) {
+              retrySpinner.stop();
+              retrySpinner.set_visible(false);
+              renderEntries(false);
+            }
+          });
+      });
 
-    actionsBox.append(retryBtn);
-    actionsBox.append(retrySpinner);
+      actionsBox.append(retryBtn);
+      actionsBox.append(retrySpinner);
+    }
 
     const deleteBtn = new Gtk.Button({
       icon_name: 'user-trash-symbolic',
