@@ -89,6 +89,9 @@ export default class TranscriberExtension extends Extension {
       position: this.readPillPosition(),
       livePreviewEnabled: settings.get_boolean('live-preview-enabled'),
       livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
+      onCancel: () => {
+        this.sessionController?.cancel();
+      },
     });
 
     const historyAdapter: SessionHistoryStore = {

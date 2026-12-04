@@ -41,6 +41,7 @@ export interface FloatingPillOptions {
   position?: PillPosition;
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
+  onCancel?: () => void;
 }
 
 /**
@@ -102,6 +103,8 @@ export class FloatingPill {
   private readonly bars: St.Widget[] = [];
   private readonly smoothedLevels: number[] = new Array<number>(BAR_COUNT).fill(0);
   private readonly statusLabel: St.Label;
+  private readonly closeButton: St.Button;
+  private readonly onCancel?: () => void;
   private readonly previewBox: St.BoxLayout;
   private readonly previewLabel: St.Label;
 
@@ -118,6 +121,7 @@ export class FloatingPill {
   private pulseStep = 0;
   private statusBaseText = '';
   private monitorsChangedId: number | null = null;
+  private closeClickedId: number | null = null;
   private destroyed = false;
 
   constructor(options: FloatingPillOptions = {}) {
@@ -126,6 +130,7 @@ export class FloatingPill {
     this.livePreviewMaxLines = this.clampPreviewLines(
       options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
     );
+    this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({
       style_class: 'transcriber-overlay',
@@ -179,6 +184,33 @@ export class FloatingPill {
     this.statusLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
     this.statusLabel.clutter_text.single_line_mode = true;
     this.pillBox.add_child(this.statusLabel);
+
+    this.closeButton = new St.Button({
+      style_class: 'transcriber-pill-close',
+      reactive: true,
+      can_focus: false,
+      y_align: Clutter.ActorAlign.CENTER,
+      child: new St.Icon({
+        icon_name: 'window-close-symbolic',
+        icon_size: 14,
+      }),
+    });
+    this.closeClickedId = this.closeButton.connect('clicked', () => {
+      if (this.destroyed) {
+        return;
+      }
+      if (this.state === 'ERROR') {
+        this.clearErrorTimer();
+        this.hideOverlay();
+      } else if (
+        this.state === 'RECORDING' ||
+        this.state === 'TRANSCRIBING' ||
+        this.state === 'POST_PROCESSING'
+      ) {
+        this.onCancel?.();
+      }
+    });
+    this.pillBox.add_child(this.closeButton);
 
     this.container.add_child(this.pillBox);
 
@@ -234,6 +266,7 @@ export class FloatingPill {
         this.icon.icon_name = 'audio-input-microphone-symbolic';
         this.barsBox.show();
         this.statusLabel.hide();
+        this.closeButton.show();
         this.resetBars();
         this.clearLivePreview();
         break;
@@ -244,6 +277,7 @@ export class FloatingPill {
         this.barsBox.hide();
         this.previewBox.hide();
         this.statusLabel.show();
+        this.closeButton.show();
         this.startStatusPulse(message?.trim() || 'Transcribing');
         break;
       }
@@ -253,6 +287,7 @@ export class FloatingPill {
         this.barsBox.hide();
         this.previewBox.hide();
         this.statusLabel.show();
+        this.closeButton.show();
         this.startStatusPulse(message?.trim() || 'Refining');
         break;
       }
@@ -263,6 +298,7 @@ export class FloatingPill {
         this.previewBox.hide();
         this.statusLabel.text = message?.trim() || 'Done';
         this.statusLabel.show();
+        this.closeButton.hide();
         break;
       }
       case 'ERROR': {
@@ -275,6 +311,7 @@ export class FloatingPill {
           MAX_ERROR_MESSAGE_LENGTH,
         );
         this.statusLabel.show();
+        this.closeButton.show();
         this.scheduleErrorAutoHide();
         break;
       }
@@ -362,6 +399,11 @@ export class FloatingPill {
     this.previewBox.remove_all_transitions();
     for (const bar of this.bars) {
       bar.remove_all_transitions();
+    }
+
+    if (this.closeClickedId !== null) {
+      this.closeButton.disconnect(this.closeClickedId);
+      this.closeClickedId = null;
     }
 
     if (this.monitorsChangedId !== null) {
