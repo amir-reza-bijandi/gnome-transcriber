@@ -143,7 +143,7 @@ export function buildPostProcessPage(
 ): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({
     title: 'Post-Processing',
-    icon_name: 'document-edit-symbolic',
+    icon_name: 'transcriber-sparkles-symbolic',
   });
 
   let disposed = false;

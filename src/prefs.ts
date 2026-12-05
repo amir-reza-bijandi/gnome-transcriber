@@ -1,4 +1,6 @@
 import type Adw from 'gi://Adw?version=1';
+import Gdk from 'gi://Gdk?version=4.0';
+import Gtk from 'gi://Gtk?version=4.0';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import { createGjsModelDownloader } from './core/gjsDownloaderAdapter.js';
 import { createGjsHistoryStore } from './core/gjsHistoryAdapter.js';
@@ -12,6 +14,16 @@ import { buildPostProcessPage } from './prefs/postProcessPage.js';
 
 export default class TranscriberPreferences extends ExtensionPreferences {
   override async fillPreferencesWindow(window: Adw.PreferencesWindow): Promise<void> {
+    const display = Gdk.Display.get_default();
+    if (display) {
+      const iconTheme = Gtk.IconTheme.get_for_display(display);
+      const iconsDir = `${this.path}/icons`;
+      const existingPaths = iconTheme.get_search_path() ?? [];
+      if (!existingPaths.includes(iconsDir)) {
+        iconTheme.add_search_path(iconsDir);
+      }
+    }
+
     window.set_default_size(760, 700);
     window.set_search_enabled(true);
 

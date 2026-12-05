@@ -71,6 +71,10 @@ install -Dm644 \
 install -Dm644 \
   "${ROOT_DIR}/schemas/gschemas.compiled" \
   "${DIST_DIR}/schemas/gschemas.compiled"
+if [[ -d "${ROOT_DIR}/icons" ]]; then
+  rm -rf "${DIST_DIR}/icons"
+  cp -a "${ROOT_DIR}/icons" "${DIST_DIR}/icons"
+fi
 
 if [[ "${MODE}" == "stage-only" ]]; then
   echo "==> Staged complete extension bundle at ${DIST_DIR}"
