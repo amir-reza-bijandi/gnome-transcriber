@@ -12,6 +12,9 @@ export type OutputMode = 'direct-paste' | 'clipboard-only' | 'direct-type';
 
 export type PillPosition = 'bottom' | 'top' | 'hidden';
 
+export type PillVisualizerStyle =
+  'bars' | 'dot-matrix' | 'liquid-wave' | 'oscilloscope' | 'pulse-orbit' | 'horizon-dots';
+
 export type LanguageMode = 'auto' | 'pinned';
 
 export type PostProcessProvider = 'openai' | 'gemini' | 'anthropic';

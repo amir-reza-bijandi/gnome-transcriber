@@ -89,6 +89,20 @@
       <description>Screen anchor position for the floating dictation pill.</description>
     </key>
 
+    <key name="pill-visualizer-style" type="s">
+      <choices>
+        <choice value="bars"/>
+        <choice value="dot-matrix"/>
+        <choice value="liquid-wave"/>
+        <choice value="oscilloscope"/>
+        <choice value="pulse-orbit"/>
+        <choice value="horizon-dots"/>
+      </choices>
+      <default>'bars'</default>
+      <summary>Floating pill voice activity animation</summary>
+      <description>Visualizer style rendered inside the floating pill while recording.</description>
+    </key>
+
     <key name="live-preview-enabled" type="b">
       <default>true</default>
       <summary>Live transcription preview</summary>
