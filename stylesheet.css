@@ -94,10 +94,6 @@
   margin-right: 3px;
 }
 
-.transcriber-panel-recording-time {
-  font-feature-settings: 'tnum';
-}
-
 .transcriber-panel-menu {
   min-width: 280px;
 }

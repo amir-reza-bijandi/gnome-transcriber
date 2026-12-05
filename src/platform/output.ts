@@ -3,11 +3,13 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { OutputSink } from '../core/stateMachine.js';
 import type { OutputMode } from '../core/types.js';
 import { resolvePasteShortcut, type PasteShortcut } from './pastePolicy.js';
 
 const DEFAULT_CLIPBOARD_RESTORE_DELAY_MS = 150;
+const DIRECT_TYPE_KEY_DELAY_MS = 4;
 
 export interface WaylandOutputSinkOptions {
   settings: Gio.Settings;
@@ -26,8 +28,9 @@ interface PendingDelay {
  *   Ctrl+V or Ctrl+Shift+V (for terminals) via Clutter.VirtualInputDevice, and optionally
  *   restores the previous clipboard contents when `preserve-clipboard` is false.
  * - `clipboard-only`: writes text to St.Clipboard without synthesizing a paste keystroke.
- * - `direct-type`: injects Unicode keyvals directly via Clutter.VirtualInputDevice without
- *   touching the clipboard.
+ * - `direct-type`: commits UTF-8 text via Wayland InputMethod (`Main.inputMethod`) when the
+ *   focused client supports text-input, falling back to paced `Clutter.VirtualInputDevice`
+ *   keyval injection otherwise.
  */
 export class WaylandOutputSink implements OutputSink {
   private readonly settings: Gio.Settings;
@@ -71,6 +74,7 @@ export class WaylandOutputSink implements OutputSink {
       this.pendingDelays.delete(pending);
       pending.resolve(false);
     }
+    this.virtualKeyboard?.run_dispose();
     this.virtualKeyboard = null;
   }
 
@@ -130,20 +134,35 @@ export class WaylandOutputSink implements OutputSink {
       }
     }
 
+    const inputMethod = Main.inputMethod as
+      (Clutter.InputMethod & { currentFocus?: unknown }) | null | undefined;
+    if (inputMethod?.currentFocus) {
+      inputMethod.commit(text);
+      return;
+    }
+
     const keyboard = this.getVirtualKeyboard();
-    for (const ch of text) {
+    const chars = Array.from(text);
+    for (let i = 0; i < chars.length; i++) {
       if (this.destroyed) {
         return;
       }
 
-      const keyval = this.charToKeyval(ch);
+      const keyval = this.charToKeyval(chars[i]!);
       if (keyval === null) {
         continue;
       }
 
-      const timestampUs = GLib.get_monotonic_time();
-      keyboard.notify_keyval(timestampUs, keyval, Clutter.KeyState.PRESSED);
-      keyboard.notify_keyval(timestampUs, keyval, Clutter.KeyState.RELEASED);
+      const pressTimeUs = GLib.get_monotonic_time();
+      keyboard.notify_keyval(pressTimeUs, keyval, Clutter.KeyState.PRESSED);
+      keyboard.notify_keyval(pressTimeUs + 1_000, keyval, Clutter.KeyState.RELEASED);
+
+      if (i + 1 < chars.length) {
+        const completed = await this.delay(DIRECT_TYPE_KEY_DELAY_MS);
+        if (!completed || this.destroyed) {
+          return;
+        }
+      }
     }
   }
 

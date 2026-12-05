@@ -39,7 +39,7 @@ const ACTIVATION_MODES: readonly ChoiceOption<ActivationMode>[] = [
 const OUTPUT_MODES: readonly ChoiceOption<OutputMode>[] = [
   { value: 'direct-paste', label: 'Direct Paste (Recommended)' },
   { value: 'clipboard-only', label: 'Clipboard Only' },
-  { value: 'direct-type', label: 'Direct Type (Latin/ASCII best-effort)' },
+  { value: 'direct-type', label: 'Direct Type' },
 ];
 
 const PILL_POSITIONS: readonly ChoiceOption<PillPosition>[] = [
@@ -157,6 +157,7 @@ function createShortcutRow(
   });
 
   const openCaptureDialog = (): void => {
+    const allowsEscapeBinding = key === 'cancel-hotkey';
     const dialog = new Adw.Dialog({
       title: `Set ${title}`,
       content_width: 420,
@@ -173,18 +174,22 @@ function createShortcutRow(
     const statusPage = new Adw.StatusPage({
       icon_name: 'input-keyboard-symbolic',
       title: `Press a key combination for "${title}"`,
-      description: 'Press Escape to cancel or BackSpace to clear.',
+      description: allowsEscapeBinding
+        ? 'Press Esc or another key to bind, BackSpace to clear, or close this dialog to cancel.'
+        : 'Press Escape to cancel or BackSpace to clear.',
       css_classes: ['compact'],
     });
     toolbarView.set_content(statusPage);
     dialog.set_child(toolbarView);
 
-    const keyController = new Gtk.EventControllerKey();
+    const keyController = new Gtk.EventControllerKey({
+      propagation_phase: Gtk.PropagationPhase.CAPTURE,
+    });
     keyController.connect('key-pressed', (_ctrl, keyval, _keycode, state) => {
       const mods = state & Gtk.accelerator_get_default_mod_mask();
 
       if (keyval === Gdk.KEY_Escape && mods === 0) {
-        if (key === 'cancel-hotkey') {
+        if (allowsEscapeBinding) {
           settings.set_strv(key, ['Escape']);
         }
         dialog.close();
@@ -603,7 +608,7 @@ export function buildGeneralPage(
 
   // --- Hotkeys & Activation ---
   const shortcutsGroup = new Adw.PreferencesGroup({
-    title: 'Shortcuts & Activation',
+    title: 'Shortcuts &amp; Activation',
   });
   shortcutsGroup.set_header_suffix(
     createGroupResetButton(
@@ -780,8 +785,9 @@ export function buildGeneralPage(
 
   // --- Output & Paste ---
   const outputGroup = new Adw.PreferencesGroup({
-    title: 'Output & Paste',
-    description: 'Direct Paste is recommended on Wayland for Persian and Unicode text.',
+    title: 'Output &amp; Paste',
+    description:
+      'Direct Paste works in all apps; Direct Type uses Wayland text input where supported.',
   });
   outputGroup.set_header_suffix(
     createGroupResetButton(

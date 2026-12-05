@@ -55,8 +55,6 @@ export function buildLanguagesPage(
   // --- Language Mode Group ---
   const modeGroup = new Adw.PreferencesGroup({
     title: 'Language Mode',
-    description:
-      'English + Persian (en-fa) handles both languages in one pack. Silero VAD is installed automatically with your first pack.',
   });
   modeGroup.set_header_suffix(
     createGroupResetButton(
@@ -341,10 +339,7 @@ export function buildLanguagesPage(
     row.add_suffix(deleteBtn);
 
     const langCodes = pack.languages.map((code) => code.toUpperCase()).join(', ');
-    const detailText =
-      pack.id === 'en-fa'
-        ? `Pack ID: ${pack.id} • Languages: ${langCodes} • Handles both English and Persian in a single pack.`
-        : `Pack ID: ${pack.id} • Languages: ${langCodes} • File: ${pack.filename}`;
+    const detailText = `Pack ID: ${pack.id} • Languages: ${langCodes} • File: ${pack.filename}`;
 
     const infoRow = new Adw.ActionRow({
       title: 'Pack Details',

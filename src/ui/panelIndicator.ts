@@ -248,18 +248,14 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._panelBox.add_child(this._spinner);
 
     this._recordingPill = new St.BoxLayout({
-      vertical: false,
-      y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
     this._recordingTimeLabel = new St.Label({
       text: '0:00',
-      style_class: 'transcriber-panel-recording-time',
       y_align: Clutter.ActorAlign.CENTER,
     });
     const stopIcon = new St.Icon({
-      icon_name: 'media-playback-stop-symbolic',
-      y_align: Clutter.ActorAlign.CENTER,
+      icon_name: 'screencast-stop-symbolic',
     });
     this._recordingPill.add_child(this._recordingTimeLabel);
     this._recordingPill.add_child(stopIcon);
