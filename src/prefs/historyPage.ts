@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import type { HistoryStore } from '../core/history.js';
 import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
@@ -18,6 +19,7 @@ import { readActivePostProcessConfig, wrapGioPostProcessCancellable } from './po
 const MAX_SNIPPET_LENGTH = 80;
 const MIN_TEXT_PANE_HEIGHT = 120;
 const MAX_TEXT_PANE_HEIGHT = 260;
+const COPY_FEEDBACK_MS = 1500;
 
 function copyToClipboard(text: string): void {
   const display = Gdk.Display.get_default();
@@ -50,20 +52,61 @@ function formatSnippet(entry: HistoryEntry): string {
   return `${text.slice(0, MAX_SNIPPET_LENGTH - 1).trimEnd()}…`;
 }
 
-function buildBoundedTextPane(title: string, text: string): Gtk.Box {
+interface PaneCopyOptions {
+  tooltip: string;
+  onCopy: () => void;
+  scheduleReset: (delayMs: number, cb: () => void) => number;
+  cancelReset: (id: number) => void;
+}
+
+function buildBoundedTextPane(title: string, text: string, copyOptions?: PaneCopyOptions): Gtk.Box {
   const column = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL,
     spacing: 4,
     hexpand: true,
   });
 
-  column.append(
+  const headerRow = new Gtk.Box({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    spacing: 6,
+    hexpand: true,
+  });
+
+  headerRow.append(
     new Gtk.Label({
       label: title,
       xalign: 0,
+      hexpand: true,
+      valign: Gtk.Align.CENTER,
       css_classes: ['caption-heading', 'dim-label'],
     }),
   );
+
+  if (copyOptions && text.trim().length > 0) {
+    const copyBtn = new Gtk.Button({
+      icon_name: 'edit-copy-symbolic',
+      tooltip_text: copyOptions.tooltip,
+      valign: Gtk.Align.CENTER,
+      css_classes: ['flat'],
+    });
+
+    let feedbackTimerId: number | null = null;
+    copyBtn.connect('clicked', () => {
+      copyOptions.onCopy();
+      copyBtn.set_icon_name('object-select-symbolic');
+      if (feedbackTimerId !== null) {
+        copyOptions.cancelReset(feedbackTimerId);
+      }
+      feedbackTimerId = copyOptions.scheduleReset(COPY_FEEDBACK_MS, () => {
+        feedbackTimerId = null;
+        copyBtn.set_icon_name('edit-copy-symbolic');
+      });
+    });
+
+    headerRow.append(copyBtn);
+  }
+
+  column.append(headerRow);
 
   const textLabel = new Gtk.Label({
     label: text.length > 0 ? text : '(Empty)',
@@ -111,10 +154,37 @@ export function buildHistoryPage(
   });
 
   const activeRetries = new Set<Gio.Cancellable>();
+  const activeTimers = new Set<number>();
   let disposed = false;
+
+  const clearActiveTimers = (): void => {
+    for (const id of activeTimers) {
+      GLib.Source.remove(id);
+    }
+    activeTimers.clear();
+  };
+
+  const scheduleReset = (delayMs: number, cb: () => void): number => {
+    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+      activeTimers.delete(id);
+      if (!disposed) {
+        cb();
+      }
+      return GLib.SOURCE_REMOVE;
+    });
+    activeTimers.add(id);
+    return id;
+  };
+
+  const cancelReset = (id: number): void => {
+    if (activeTimers.delete(id)) {
+      GLib.Source.remove(id);
+    }
+  };
 
   registerCleanup(() => {
     disposed = true;
+    clearActiveTimers();
     for (const cancellable of activeRetries) {
       cancellable.cancel();
     }
@@ -188,6 +258,7 @@ export function buildHistoryPage(
   page.add(entriesGroup);
 
   const clearListBox = (): void => {
+    clearActiveTimers();
     let child = listBox.get_first_child();
     while (child !== null) {
       const next = child.get_next_sibling();
@@ -259,6 +330,13 @@ export function buildHistoryPage(
 
     const hasProcessed = Boolean(entry.processedText && entry.processedText.trim().length > 0);
 
+    const makeCopyOptions = (tooltip: string, text: string): PaneCopyOptions => ({
+      tooltip,
+      onCopy: () => copyToClipboard(text),
+      scheduleReset,
+      cancelReset,
+    });
+
     if (hasProcessed) {
       const columnsBox = new Gtk.Box({
         orientation: Gtk.Orientation.HORIZONTAL,
@@ -266,11 +344,21 @@ export function buildHistoryPage(
         homogeneous: true,
         hexpand: true,
       });
-      columnsBox.append(buildBoundedTextPane('Processed', entry.processedText!));
-      columnsBox.append(buildBoundedTextPane('Raw', entry.rawText));
+      columnsBox.append(
+        buildBoundedTextPane(
+          'Processed',
+          entry.processedText!,
+          makeCopyOptions('Copy processed text', entry.processedText!),
+        ),
+      );
+      columnsBox.append(
+        buildBoundedTextPane('Raw', entry.rawText, makeCopyOptions('Copy raw text', entry.rawText)),
+      );
       detailBox.append(columnsBox);
     } else if (entry.rawText.trim().length > 0) {
-      detailBox.append(buildBoundedTextPane('Raw', entry.rawText));
+      detailBox.append(
+        buildBoundedTextPane('Raw', entry.rawText, makeCopyOptions('Copy raw text', entry.rawText)),
+      );
     }
 
     if (entry.status === 'postprocess_failed') {
@@ -302,26 +390,6 @@ export function buildHistoryPage(
       spacing: 6,
       margin_top: 4,
     });
-
-    if (hasProcessed) {
-      const copyProcessedBtn = new Gtk.Button({
-        label: 'Copy Processed',
-      });
-      copyProcessedBtn.connect('clicked', () => {
-        copyToClipboard(entry.processedText!);
-      });
-      actionsBox.append(copyProcessedBtn);
-    }
-
-    if (entry.rawText.trim().length > 0) {
-      const copyRawBtn = new Gtk.Button({
-        label: 'Copy Raw',
-      });
-      copyRawBtn.connect('clicked', () => {
-        copyToClipboard(entry.rawText);
-      });
-      actionsBox.append(copyRawBtn);
-    }
 
     const ppAction = getHistoryPostProcessAction(entry);
     if (ppAction.visible) {
