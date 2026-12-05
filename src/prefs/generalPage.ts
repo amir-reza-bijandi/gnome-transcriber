@@ -1,8 +1,25 @@
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import type { ActivationMode, OutputMode, PillPosition } from '../core/types.js';
+import type {
+  ActivationMode,
+  OutputMode,
+  PillPosition,
+  PillVisualizerStyle,
+} from '../core/types.js';
+import {
+  PILL_VISUALIZER_STYLES,
+  VISUALIZER_HEIGHT,
+  VISUALIZER_WIDTH,
+  VisualizerEngine,
+  drawVisualizer,
+  generateDemoLevels,
+  normalizePillVisualizerStyle,
+  type CairoContextLike,
+  type RgbaColor,
+} from '../ui/visualizerEngine.js';
 
 interface ChoiceOption<T extends string> {
   readonly value: T;
@@ -335,6 +352,157 @@ async function listPactlSourcesAsync(cancellable: Gio.Cancellable): Promise<MicS
   return shortStdout !== null ? parsePactlSourcesShort(shortStdout) : [];
 }
 
+const DEFAULT_PREVIEW_ACCENT: RgbaColor = {
+  r: 53 / 255,
+  g: 132 / 255,
+  b: 228 / 255,
+  a: 1,
+};
+
+function readAdwaitaAccentColor(): RgbaColor {
+  try {
+    const styleManager = Adw.StyleManager.get_default() as Adw.StyleManager & {
+      get_accent_color_rgba?: () => Gdk.RGBA;
+    };
+    const rgba = styleManager.get_accent_color_rgba?.();
+    if (rgba && rgba.alpha > 0) {
+      return {
+        r: rgba.red,
+        g: rgba.green,
+        b: rgba.blue,
+        a: rgba.alpha,
+      };
+    }
+  } catch {
+    // Fallback to Adwaita blue when running under older Libadwaita builds.
+  }
+  return DEFAULT_PREVIEW_ACCENT;
+}
+
+function drawPreviewPillBackdrop(cr: CairoContextLike, width: number, height: number): void {
+  const inset = 0.5;
+  const w = width - inset * 2;
+  const h = height - inset * 2;
+  const r = h / 2;
+
+  cr.newPath();
+  cr.arc(inset + w - r, inset + r, r, -Math.PI / 2, Math.PI / 2);
+  cr.arc(inset + r, inset + r, r, Math.PI / 2, (3 * Math.PI) / 2);
+  cr.closePath();
+
+  cr.setSourceRGBA(0.11, 0.11, 0.13, 0.94);
+  cr.fill();
+
+  cr.newPath();
+  cr.arc(inset + w - r, inset + r, r, -Math.PI / 2, Math.PI / 2);
+  cr.arc(inset + r, inset + r, r, Math.PI / 2, (3 * Math.PI) / 2);
+  cr.closePath();
+
+  cr.setLineWidth(1);
+  cr.setSourceRGBA(1, 1, 1, 0.12);
+  cr.stroke();
+}
+
+function createVisualizerPreviewRow(
+  settings: Gio.Settings,
+  registerCleanup: (fn: () => void) => void,
+): Adw.ActionRow {
+  const row = new Adw.ActionRow({
+    title: 'Animation Preview',
+    subtitle: 'Simulated voice activity for the selected style',
+  });
+
+  const previewWidth = VISUALIZER_WIDTH + 28;
+  const previewHeight = VISUALIZER_HEIGHT + 12;
+  const previewArea = new Gtk.DrawingArea({
+    content_width: previewWidth,
+    content_height: previewHeight,
+    valign: Gtk.Align.CENTER,
+  });
+
+  const engine = new VisualizerEngine();
+  let currentStyle: PillVisualizerStyle = normalizePillVisualizerStyle(
+    settings.get_string('pill-visualizer-style'),
+  );
+  let timerId: number | null = null;
+  let lastTickUs: number | null = null;
+  let elapsedSec = 0;
+  let disposed = false;
+
+  const stopPreviewLoop = (): void => {
+    if (timerId !== null) {
+      GLib.Source.remove(timerId);
+      timerId = null;
+    }
+    lastTickUs = null;
+  };
+
+  const startPreviewLoop = (): void => {
+    if (disposed || timerId !== null) {
+      return;
+    }
+    lastTickUs = GLib.get_monotonic_time();
+    timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+      if (disposed || !previewArea.get_mapped()) {
+        timerId = null;
+        lastTickUs = null;
+        return GLib.SOURCE_REMOVE;
+      }
+      const nowUs = GLib.get_monotonic_time();
+      const prevUs = lastTickUs ?? nowUs;
+      lastTickUs = nowUs;
+      const dtSec = Math.max(0.001, (nowUs - prevUs) / 1_000_000);
+      elapsedSec += dtSec;
+      engine.setTargetLevels(generateDemoLevels(elapsedSec));
+      engine.step(dtSec);
+      previewArea.queue_draw();
+      return GLib.SOURCE_CONTINUE;
+    });
+  };
+
+  previewArea.set_draw_func((_area, cr, width, height) => {
+    const cairo = cr as unknown as CairoContextLike & {
+      translate: (tx: number, ty: number) => void;
+    };
+    drawPreviewPillBackdrop(cairo, width, height);
+
+    const offsetX = Math.round((width - VISUALIZER_WIDTH) / 2);
+    const offsetY = Math.round((height - VISUALIZER_HEIGHT) / 2);
+    cairo.save();
+    try {
+      cairo.translate(offsetX, offsetY);
+      drawVisualizer(
+        cairo,
+        VISUALIZER_WIDTH,
+        VISUALIZER_HEIGHT,
+        currentStyle,
+        engine.getSnapshot(),
+        readAdwaitaAccentColor(),
+      );
+    } finally {
+      cairo.restore();
+    }
+  });
+
+  const mapId = previewArea.connect('map', startPreviewLoop);
+  const unmapId = previewArea.connect('unmap', stopPreviewLoop);
+  const styleChangedId = settings.connect('changed::pill-visualizer-style', () => {
+    currentStyle = normalizePillVisualizerStyle(settings.get_string('pill-visualizer-style'));
+    previewArea.queue_draw();
+  });
+
+  registerCleanup(() => {
+    disposed = true;
+    stopPreviewLoop();
+    settings.disconnect(styleChangedId);
+    previewArea.disconnect(mapId);
+    previewArea.disconnect(unmapId);
+  });
+
+  row.add_suffix(previewArea);
+  return row;
+}
+
 export function buildGeneralPage(
   settings: Gio.Settings,
   registerCleanup: (fn: () => void) => void,
@@ -597,6 +765,19 @@ export function buildGeneralPage(
       registerCleanup,
     ),
   );
+
+  pillGroup.add(
+    createChoiceComboRow(
+      settings,
+      'pill-visualizer-style',
+      'Voice Animation',
+      'Visual style shown in the pill while recording',
+      PILL_VISUALIZER_STYLES,
+      registerCleanup,
+    ),
+  );
+
+  pillGroup.add(createVisualizerPreviewRow(settings, registerCleanup));
 
   const livePreviewRow = new Adw.SwitchRow({
     title: 'Live Text Preview',
