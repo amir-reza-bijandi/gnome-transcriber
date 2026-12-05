@@ -1,7 +1,7 @@
 {
   "uuid": "transcriber@arb",
   "name": "Transcriber",
-  "description": "On-device speech-to-text for GNOME Shell powered by tinyasr and tinylid with LLM post-processing.",
+  "description": "Dictate text on device using the separately installed transcriber-helper. Transcriber writes transcripts to the clipboard for copying or pasting and can read clipboard text to restore it after a paste. Optional post-processing sends transcripts to your configured LLM provider.",
   "shell-version": ["50"],
   "settings-schema": "org.gnome.shell.extensions.transcriber",
   "url": "https://github.com/amir-reza-bijandi/gnome-transcriber"

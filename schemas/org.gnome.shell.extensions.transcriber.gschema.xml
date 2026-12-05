@@ -3,7 +3,7 @@
   <schema id="org.gnome.shell.extensions.transcriber" path="/org/gnome/shell/extensions/transcriber/">
     <!-- General -->
     <key name="record-hotkey" type="as">
-      <default>['&lt;Super&gt;&lt;Alt&gt;space']</default>
+      <default>[]</default>
       <summary>Primary record hotkey</summary>
       <description>Keybinding(s) to start or stop dictation.</description>
     </key>
