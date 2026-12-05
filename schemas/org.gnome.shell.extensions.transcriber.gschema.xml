@@ -14,10 +14,10 @@
       <description>Keybinding(s) to cancel an active recording or transcription.</description>
     </key>
 
-    <key name="invert-postprocess-hotkey" type="as">
+    <key name="toggle-postprocess-hotkey" type="as">
       <default>[]</default>
-      <summary>Invert post-processing hotkey</summary>
-      <description>Optional keybinding to trigger dictation with post-processing inverted for that run.</description>
+      <summary>Toggle post-processing hotkey</summary>
+      <description>Optional keybinding to toggle LLM post-processing on or off.</description>
     </key>
 
     <key name="cycle-preset-hotkey" type="as">

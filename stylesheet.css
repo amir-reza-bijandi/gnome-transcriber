@@ -85,6 +85,14 @@
   text-align: left;
 }
 
+.transcriber-panel-pp-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: -st-accent-color;
+  margin-left: 3px;
+}
+
 .transcriber-panel-recording-time {
   font-feature-settings: 'tnum';
 }

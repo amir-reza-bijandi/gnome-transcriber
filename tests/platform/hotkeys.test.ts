@@ -19,8 +19,8 @@ describe('HoldGuard', () => {
     const releaseModal = vi.fn(() => {
       events.push('releaseModal');
     });
-    const onStart = vi.fn((invert: boolean) => {
-      events.push(`onStart:${invert}`);
+    const onStart = vi.fn(() => {
+      events.push('onStart');
     });
     const onStop = vi.fn(() => {
       events.push('onStop');
@@ -44,7 +44,7 @@ describe('HoldGuard', () => {
   it('releases modal before calling onStop on normal key release', () => {
     const { guard, events, releaseModal, onStop } = createHarness();
 
-    expect(guard.begin(false)).toBe(true);
+    expect(guard.begin()).toBe(true);
     expect(guard.isActive()).toBe(true);
     expect(guard.isModalHeld()).toBe(true);
 
@@ -52,7 +52,7 @@ describe('HoldGuard', () => {
 
     expect(guard.isActive()).toBe(false);
     expect(guard.isModalHeld()).toBe(false);
-    expect(events).toEqual(['acquireModal', 'onStart:false', 'releaseModal', 'onStop']);
+    expect(events).toEqual(['acquireModal', 'onStart', 'releaseModal', 'onStop']);
 
     // Duplicate key release is a no-op
     guard.handleKeyRelease();
@@ -65,19 +65,10 @@ describe('HoldGuard', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('forwards invertPostProcess flag to onStart', () => {
-    const { guard, onStart } = createHarness();
-
-    expect(guard.begin(true)).toBe(true);
-    expect(onStart).toHaveBeenCalledWith(true);
-
-    guard.destroy();
-  });
-
   it('calls releaseModal before onStop when safety timeout fires without KEY_RELEASE', () => {
     const { guard, events, releaseModal, onStop } = createHarness(3_000);
 
-    expect(guard.begin(false)).toBe(true);
+    expect(guard.begin()).toBe(true);
     vi.advanceTimersByTime(2_999);
     expect(releaseModal).not.toHaveBeenCalled();
     expect(onStop).not.toHaveBeenCalled();
@@ -85,7 +76,7 @@ describe('HoldGuard', () => {
     vi.advanceTimersByTime(1);
     expect(guard.isActive()).toBe(false);
     expect(guard.isModalHeld()).toBe(false);
-    expect(events).toEqual(['acquireModal', 'onStart:false', 'releaseModal', 'onStop']);
+    expect(events).toEqual(['acquireModal', 'onStart', 'releaseModal', 'onStop']);
 
     // Subsequent destroy and late key release remain idempotent
     guard.handleKeyRelease();
@@ -97,12 +88,12 @@ describe('HoldGuard', () => {
   it('calls releaseModal before onCancel when cancelled', () => {
     const { guard, events, onStop, onCancel } = createHarness();
 
-    expect(guard.begin(false)).toBe(true);
+    expect(guard.begin()).toBe(true);
     guard.handleCancel();
 
     expect(guard.isActive()).toBe(false);
     expect(guard.isModalHeld()).toBe(false);
-    expect(events).toEqual(['acquireModal', 'onStart:false', 'releaseModal', 'onCancel']);
+    expect(events).toEqual(['acquireModal', 'onStart', 'releaseModal', 'onCancel']);
     expect(onStop).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledTimes(1);
 
@@ -113,7 +104,7 @@ describe('HoldGuard', () => {
   it('releases modal idempotently on destroy and prevents further begins', () => {
     const { guard, acquireModal, releaseModal, onStop, onCancel } = createHarness(4_000);
 
-    expect(guard.begin(false)).toBe(true);
+    expect(guard.begin()).toBe(true);
     guard.destroy();
     guard.destroy();
 
@@ -129,14 +120,14 @@ describe('HoldGuard', () => {
     expect(onStop).not.toHaveBeenCalled();
 
     // Cannot begin after destroy
-    expect(guard.begin(false)).toBe(false);
+    expect(guard.begin()).toBe(false);
     expect(acquireModal).toHaveBeenCalledTimes(1);
   });
 
   it('does not start recording or hold modal when acquireModal fails', () => {
     const { guard, onStart, releaseModal, onStop } = createHarness(3_000, false);
 
-    expect(guard.begin(false)).toBe(false);
+    expect(guard.begin()).toBe(false);
     expect(guard.isActive()).toBe(false);
     expect(guard.isModalHeld()).toBe(false);
     expect(onStart).not.toHaveBeenCalled();
@@ -160,7 +151,7 @@ describe('HoldGuard', () => {
       maxDurationMs: () => 2_000,
     });
 
-    expect(() => guard.begin(false)).toThrow('worker failed');
+    expect(() => guard.begin()).toThrow('worker failed');
     expect(guard.isActive()).toBe(false);
     expect(guard.isModalHeld()).toBe(false);
     expect(releaseModal).toHaveBeenCalledTimes(1);
@@ -172,7 +163,7 @@ describe('HoldGuard', () => {
   it('supports releaseOnly for external session termination without invoking onStop or onCancel', () => {
     const { guard, releaseModal, onStop, onCancel } = createHarness(5_000);
 
-    expect(guard.begin(false)).toBe(true);
+    expect(guard.begin()).toBe(true);
     guard.releaseOnly();
 
     expect(guard.isActive()).toBe(false);
@@ -188,8 +179,8 @@ describe('HoldGuard', () => {
   it('ignores re-entrant begin calls while already active', () => {
     const { guard, acquireModal, onStart } = createHarness();
 
-    expect(guard.begin(false)).toBe(true);
-    expect(guard.begin(true)).toBe(false);
+    expect(guard.begin()).toBe(true);
+    expect(guard.begin()).toBe(false);
     expect(acquireModal).toHaveBeenCalledTimes(1);
     expect(onStart).toHaveBeenCalledTimes(1);
 

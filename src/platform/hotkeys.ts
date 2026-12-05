@@ -10,7 +10,7 @@ import { HoldGuard, type HoldTimerAdapter } from './holdGuard.js';
 export { HoldGuard, type HoldGuardOptions, type HoldTimerAdapter } from './holdGuard.js';
 
 const RECORD_HOTKEY = 'record-hotkey';
-const INVERT_POSTPROCESS_HOTKEY = 'invert-postprocess-hotkey';
+const TOGGLE_POSTPROCESS_HOTKEY = 'toggle-postprocess-hotkey';
 const CYCLE_PRESET_HOTKEY = 'cycle-preset-hotkey';
 const CYCLE_PROVIDER_PRESET_HOTKEY = 'cycle-provider-preset-hotkey';
 const CANCEL_HOTKEY = 'cancel-hotkey';
@@ -18,9 +18,10 @@ const CANCEL_HOTKEY = 'cancel-hotkey';
 export interface HotkeyManagerOptions {
   settings: Gio.Settings;
   getState: () => SessionState;
-  onStartRecording: (invertPostProcess: boolean) => void;
+  onStartRecording: () => void;
   onStopRecording: () => void;
   onCancel: () => void;
+  onTogglePostProcess?: () => void;
   onCyclePreset?: () => void;
   onCycleProviderPreset?: () => void;
 }
@@ -44,9 +45,10 @@ const GLIB_TIMERS: HoldTimerAdapter = {
 export class HotkeyManager {
   private readonly settings: Gio.Settings;
   private readonly getState: () => SessionState;
-  private readonly onStartRecording: (invertPostProcess: boolean) => void;
+  private readonly onStartRecording: () => void;
   private readonly onStopRecording: () => void;
   private readonly onCancel: () => void;
+  private readonly onTogglePostProcess?: () => void;
   private readonly onCyclePreset?: () => void;
   private readonly onCycleProviderPreset?: () => void;
   private readonly holdGuard: HoldGuard;
@@ -65,13 +67,14 @@ export class HotkeyManager {
     this.onStartRecording = options.onStartRecording;
     this.onStopRecording = options.onStopRecording;
     this.onCancel = options.onCancel;
+    this.onTogglePostProcess = options.onTogglePostProcess;
     this.onCyclePreset = options.onCyclePreset;
     this.onCycleProviderPreset = options.onCycleProviderPreset;
 
     this.holdGuard = new HoldGuard({
       acquireModal: () => this.acquireModal(),
       releaseModal: () => this.releaseModal(),
-      onStart: (invertPostProcess) => this.onStartRecording(invertPostProcess),
+      onStart: () => this.onStartRecording(),
       onStop: () => this.onStopRecording(),
       onCancel: () => this.onCancel(),
       maxDurationMs: () => this.getMaxRecordingMs(),
@@ -89,11 +92,11 @@ export class HotkeyManager {
     const modes = Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW;
 
     Main.wm.addKeybinding(RECORD_HOTKEY, this.settings, flags, modes, () => {
-      this.handleTrigger(false);
+      this.handleTrigger();
     });
 
-    Main.wm.addKeybinding(INVERT_POSTPROCESS_HOTKEY, this.settings, flags, modes, () => {
-      this.handleTrigger(true);
+    Main.wm.addKeybinding(TOGGLE_POSTPROCESS_HOTKEY, this.settings, flags, modes, () => {
+      this.onTogglePostProcess?.();
     });
 
     Main.wm.addKeybinding(CYCLE_PRESET_HOTKEY, this.settings, flags, modes, () => {
@@ -136,13 +139,13 @@ export class HotkeyManager {
     if (this.enabled) {
       this.enabled = false;
       Main.wm.removeKeybinding(RECORD_HOTKEY);
-      Main.wm.removeKeybinding(INVERT_POSTPROCESS_HOTKEY);
+      Main.wm.removeKeybinding(TOGGLE_POSTPROCESS_HOTKEY);
       Main.wm.removeKeybinding(CYCLE_PRESET_HOTKEY);
       Main.wm.removeKeybinding(CYCLE_PROVIDER_PRESET_HOTKEY);
     }
   }
 
-  private handleTrigger(invertPostProcess: boolean): void {
+  private handleTrigger(): void {
     if (!this.enabled) {
       return;
     }
@@ -158,7 +161,7 @@ export class HotkeyManager {
 
     if (mode === 'hold') {
       if (state === 'IDLE') {
-        this.holdGuard.begin(invertPostProcess);
+        this.holdGuard.begin();
       } else if (state === 'RECORDING') {
         if (this.holdGuard.isActive()) {
           this.holdGuard.handleKeyRelease();
@@ -173,7 +176,7 @@ export class HotkeyManager {
     // Toggle mode
     if (state === 'IDLE') {
       this.armToggleSafetyTimer();
-      this.onStartRecording(invertPostProcess);
+      this.onStartRecording();
     } else if (state === 'RECORDING') {
       this.clearToggleSafetyTimer();
       this.onStopRecording();

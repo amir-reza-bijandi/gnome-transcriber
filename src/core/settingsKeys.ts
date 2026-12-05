@@ -5,8 +5,8 @@
 export const SETTINGS_GROUPS = {
   shortcuts: [
     'record-hotkey',
-    'invert-postprocess-hotkey',
     'cancel-hotkey',
+    'toggle-postprocess-hotkey',
     'cycle-preset-hotkey',
     'cycle-provider-preset-hotkey',
     'activation-mode',

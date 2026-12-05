@@ -137,14 +137,17 @@ export default class TranscriberExtension extends Extension {
     this.hotkeyManager = new HotkeyManager({
       settings,
       getState: () => this.sessionController?.getState() ?? 'IDLE',
-      onStartRecording: (invertPostProcess) => {
-        this.sessionController?.startRecording(invertPostProcess);
+      onStartRecording: () => {
+        this.sessionController?.startRecording();
       },
       onStopRecording: () => {
         this.sessionController?.stopRecording();
       },
       onCancel: () => {
         this.sessionController?.cancel();
+      },
+      onTogglePostProcess: () => {
+        this.togglePostProcess();
       },
       onCyclePreset: () => {
         this.cyclePostProcessPreset();
@@ -342,6 +345,18 @@ export default class TranscriberExtension extends Extension {
       model: settings.get_string('postprocess-model'),
       thinkingLevel,
     };
+  }
+
+  private togglePostProcess(): void {
+    if (!this.settings) {
+      return;
+    }
+    const nextEnabled = !this.settings.get_boolean('postprocess-enabled');
+    this.settings.set_boolean('postprocess-enabled', nextEnabled);
+    this.showOsd(
+      nextEnabled ? 'document-edit-symbolic' : 'action-unavailable-symbolic',
+      nextEnabled ? 'Post-Processing: On' : 'Post-Processing: Off',
+    );
   }
 
   private cyclePostProcessPreset(): void {

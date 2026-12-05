@@ -6,7 +6,7 @@ export interface HoldTimerAdapter {
 export interface HoldGuardOptions {
   acquireModal: () => boolean;
   releaseModal: () => void;
-  onStart: (invertPostProcess: boolean) => void;
+  onStart: () => void;
   onStop: () => void;
   onCancel: () => void;
   maxDurationMs: () => number;
@@ -29,7 +29,7 @@ const DEFAULT_TIMERS: HoldTimerAdapter = {
 export class HoldGuard {
   private readonly acquireModal: () => boolean;
   private readonly releaseModal: () => void;
-  private readonly onStart: (invertPostProcess: boolean) => void;
+  private readonly onStart: () => void;
   private readonly onStop: () => void;
   private readonly onCancel: () => void;
   private readonly maxDurationMs: () => number;
@@ -58,7 +58,7 @@ export class HoldGuard {
     return this.modalHeld;
   }
 
-  begin(invertPostProcess = false): boolean {
+  begin(): boolean {
     if (this.destroyed || this.active) {
       return false;
     }
@@ -78,7 +78,7 @@ export class HoldGuard {
     }, timeoutMs);
 
     try {
-      this.onStart(invertPostProcess);
+      this.onStart();
     } catch (err) {
       this.clearSafetyTimer();
       this.active = false;

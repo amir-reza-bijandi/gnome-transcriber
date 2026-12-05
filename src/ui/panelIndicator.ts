@@ -169,6 +169,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
   private readonly _panelBox: St.BoxLayout;
   private readonly _icon: St.Icon;
+  private readonly _postProcessDot: St.Widget;
   private readonly _spinner: Animation.Spinner;
   private readonly _recordingPill: St.BoxLayout;
   private readonly _recordingTimeLabel: St.Label;
@@ -218,6 +219,13 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       style_class: 'system-status-icon transcriber-panel-icon',
     });
     this._panelBox.add_child(this._icon);
+
+    this._postProcessDot = new St.Widget({
+      style_class: 'transcriber-panel-pp-dot',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._panelBox.add_child(this._postProcessDot);
 
     this._spinner = new Animation.Spinner(16, {
       animate: false,
@@ -438,6 +446,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
 
     this._syncShortcutHint();
+    this._syncPostProcessIndicator();
   }
 
   setInstalledPacks(packIds: readonly string[]): void {
@@ -552,6 +561,15 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     } finally {
       this._syncingPostProcess = false;
     }
+    this._syncPostProcessIndicator();
+  }
+
+  private _syncPostProcessIndicator(): void {
+    if (this._destroyed) {
+      return;
+    }
+    const enabled = this._settings.get_boolean('postprocess-enabled');
+    this._postProcessDot.visible = this._state === 'IDLE' && enabled;
   }
 
   private _rebuildLanguageMenu(): void {

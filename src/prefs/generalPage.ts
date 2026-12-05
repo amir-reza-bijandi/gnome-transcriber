@@ -618,16 +618,16 @@ export function buildGeneralPage(
     createShortcutRow(settings, 'record-hotkey', 'Record Hotkey', undefined, registerCleanup),
   );
   shortcutsGroup.add(
-    createShortcutRow(
-      settings,
-      'invert-postprocess-hotkey',
-      'Invert Post-Processing Hotkey',
-      'Flips LLM post-processing for a single recording',
-      registerCleanup,
-    ),
+    createShortcutRow(settings, 'cancel-hotkey', 'Cancel Hotkey', undefined, registerCleanup),
   );
   shortcutsGroup.add(
-    createShortcutRow(settings, 'cancel-hotkey', 'Cancel Hotkey', undefined, registerCleanup),
+    createShortcutRow(
+      settings,
+      'toggle-postprocess-hotkey',
+      'Toggle Post-Processing',
+      'Turns LLM post-processing on or off',
+      registerCleanup,
+    ),
   );
   shortcutsGroup.add(
     createShortcutRow(
