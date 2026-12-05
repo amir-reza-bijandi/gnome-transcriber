@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+install_helper() (
+  local arch digest destination temporary
+  if [[ $(uname -s) != Linux ]]; then
+    echo "Transcriber requires Linux." >&2
+    return 1
+  fi
+  arch=$(uname -m)
+  case "$arch" in
+    x86_64) digest='@X86_64_SHA256@' ;;
+    aarch64) digest='@AARCH64_SHA256@' ;;
+    *) echo "No prebuilt Transcriber helper for $arch." >&2; return 1 ;;
+  esac
+
+  destination="$HOME/.local/bin"
+  mkdir -p -- "$destination"
+  temporary=$(mktemp "$destination/.transcriber-helper.XXXXXXXX")
+  trap 'rm -f -- "$temporary"' EXIT
+  curl --fail --show-error --silent --location --proto '=https' \
+    "https://github.com/amir-reza-bijandi/gnome-transcriber/releases/download/@TAG@/transcriber-helper-linux-$arch" \
+    --output "$temporary"
+  if [[ $(sha256sum < "$temporary" | cut -d ' ' -f 1) != "$digest" ]]; then
+    echo "The downloaded helper failed checksum verification." >&2
+    return 1
+  fi
+
+  chmod 755 "$temporary"
+  mv -fT -- "$temporary" "$destination/transcriber-helper"
+  trap - EXIT
+  echo "Installed $destination/transcriber-helper. Open Transcriber Preferences to select a language pack and recording shortcut."
+  if ! command -v pw-record >/dev/null && ! command -v parec >/dev/null; then
+    echo "To record audio, install your distribution's PipeWire tools (pw-record) or PulseAudio utilities (parec)." >&2
+  fi
+)
+
+install_helper

@@ -25,13 +25,13 @@ On-device speech-to-text dictation extension for GNOME Shell 50 (Wayland), power
 
 ### From GNOME Extensions
 
-After installing the extension, run this command in a terminal to build the helper with Rust and Cargo and install it in `~/.local/bin`. You can also copy the command from General in Transcriber Preferences.
+After installing the extension, run this command in a terminal to install the prebuilt helper for x86-64 or ARM64 Linux in `~/.local/bin`. You can also copy the command from General in Transcriber Preferences.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/amir-reza-bijandi/gnome-transcriber/cb7664e6b18febf8aae8305b987502c88b6dfb16/scripts/install-helper.sh | bash
+curl -fsSL https://github.com/amir-reza-bijandi/gnome-transcriber/releases/download/helper-v0.1.0/install-helper.sh | bash
 ```
 
-Re-enable Transcriber, then select a language pack and recording shortcut in Preferences.
+Return to Preferences and select a language pack and recording shortcut there. The installer verifies the binary before replacing an existing helper.
 
 ### From source
 
@@ -82,3 +82,7 @@ cargo test --manifest-path helper/Cargo.toml
 ## License
 
 [GPL-3.0-or-later](LICENSE)
+
+### Building helper release assets
+
+On a Linux Rust development system with rustup and Python 3, run `bash scripts/build-helper-release.sh`. It stages static x86-64 and ARM64 binaries, their SHA-256 checksums, and the installer in `dist/helper-v<VERSION>/`. Publish those four files together under the matching GitHub release tag. Use a new helper version for each release and update the pinned installer URL in Preferences and this README.
