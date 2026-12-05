@@ -3,24 +3,26 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
+import * as Animation from 'resource:///org/gnome/shell/ui/animation.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { getLanguagePackById } from '../core/catalog.js';
 import type { HistoryEntry, LanguageMode, SessionState } from '../core/types.js';
+import { mergePromptPresets } from '../postprocess/presets.js';
+import {
+  ensureProviderPresets,
+  type LegacyProviderSettings,
+} from '../postprocess/providerPresets.js';
+import {
+  DEFAULT_BASE_URLS,
+  type PostProcessProvider,
+  type ThinkingLevel,
+} from '../postprocess/types.js';
 
 const MAX_RECENT_HISTORY = 5;
-const MAX_HISTORY_LABEL_LENGTH = 48;
-
-const PANEL_STATE_CLASSES = [
-  'transcriber-panel-idle',
-  'transcriber-panel-recording',
-  'transcriber-panel-transcribing',
-  'transcriber-panel-postprocessing',
-  'transcriber-panel-outputting',
-  'transcriber-panel-error',
-] as const;
+const MAX_HISTORY_LABEL_LENGTH = 44;
 
 export interface PanelIndicatorOptions {
   settings: Gio.Settings;
@@ -31,6 +33,20 @@ export interface PanelIndicatorOptions {
   getInstalledPacks?: () => readonly string[];
   getRecentHistory?: () => readonly HistoryEntry[];
   onCopyHistoryEntry?: (entry: HistoryEntry) => void;
+}
+
+function isValidProvider(value: string): value is PostProcessProvider {
+  return value === 'openai' || value === 'gemini' || value === 'anthropic';
+}
+
+function isValidThinkingLevel(value: string): value is ThinkingLevel {
+  return (
+    value === 'off' ||
+    value === 'minimal' ||
+    value === 'low' ||
+    value === 'medium' ||
+    value === 'high'
+  );
 }
 
 function formatPackLabel(packId: string): string {
@@ -60,6 +76,87 @@ function formatRecordingElapsed(elapsedSec: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+function formatShortcutHint(accel: string): string {
+  const trimmed = accel.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+
+  const parts: string[] = [];
+  let rest = trimmed;
+  const modPattern = /^<([^>]+)>/;
+  let match = modPattern.exec(rest);
+  while (match) {
+    const rawMod = match[1]?.toLowerCase() ?? '';
+    switch (rawMod) {
+      case 'control':
+      case 'primary':
+        parts.push('Ctrl');
+        break;
+      case 'shift':
+        parts.push('Shift');
+        break;
+      case 'alt':
+      case 'mod1':
+        parts.push('Alt');
+        break;
+      case 'super':
+      case 'meta':
+      case 'mod4':
+        parts.push('Super');
+        break;
+      default:
+        if (rawMod.length > 0) {
+          parts.push(rawMod[0]!.toUpperCase() + rawMod.slice(1));
+        }
+        break;
+    }
+    rest = rest.slice(match[0].length);
+    match = modPattern.exec(rest);
+  }
+
+  if (rest.length > 0) {
+    const keyLabel =
+      rest.length === 1 ? rest.toUpperCase() : rest[0]!.toUpperCase() + rest.slice(1);
+    parts.push(keyLabel);
+  }
+
+  return parts.join('+');
+}
+
+function formatRelativeAge(timestamp: string): string {
+  const parsedMs = Date.parse(timestamp);
+  if (!Number.isFinite(parsedMs)) {
+    return '';
+  }
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsedMs) / 1000));
+  if (diffSec < 60) {
+    return 'now';
+  }
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) {
+    return `${diffMin}m`;
+  }
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) {
+    return `${diffHours}h`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d`;
+}
+
+function disableSubMenuAnimation(subMenuItem: PopupMenu.PopupSubMenuMenuItem): void {
+  const subMenu = subMenuItem.menu;
+  const origOpen = subMenu.open.bind(subMenu);
+  const origClose = subMenu.close.bind(subMenu);
+  subMenu.open = () => {
+    origOpen(BoxPointer.PopupAnimation.NONE);
+  };
+  subMenu.close = () => {
+    origClose(BoxPointer.PopupAnimation.NONE);
+  };
+}
+
 class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _settings: Gio.Settings;
   private readonly _onStartRecording: () => void;
@@ -72,13 +169,17 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
   private readonly _panelBox: St.BoxLayout;
   private readonly _icon: St.Icon;
+  private readonly _spinner: Animation.Spinner;
   private readonly _recordingPill: St.BoxLayout;
   private readonly _recordingTimeLabel: St.Label;
-  private readonly _recordItem: PopupMenu.PopupMenuItem;
+  private readonly _recordItem: PopupMenu.PopupImageMenuItem;
+  private readonly _shortcutHintLabel: St.Label;
   private readonly _languageSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _postProcessSwitch: PopupMenu.PopupSwitchMenuItem;
+  private readonly _promptPresetSubMenu: PopupMenu.PopupSubMenuMenuItem;
+  private readonly _providerPresetSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _historySection: PopupMenu.PopupMenuSection;
-  private readonly _prefsItem: PopupMenu.PopupMenuItem;
+  private readonly _prefsItem: PopupMenu.PopupImageMenuItem;
 
   private readonly _settingsSignalIds: number[] = [];
   private _menuOpenSignalId: number | null = null;
@@ -114,9 +215,17 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
     this._icon = new St.Icon({
       icon_name: 'audio-input-microphone-symbolic',
-      style_class: 'system-status-icon transcriber-panel-icon transcriber-panel-idle',
+      style_class: 'system-status-icon transcriber-panel-icon',
     });
     this._panelBox.add_child(this._icon);
+
+    this._spinner = new Animation.Spinner(16, {
+      animate: false,
+      hideOnStop: true,
+    });
+    this._spinner.y_align = Clutter.ActorAlign.CENTER;
+    this._spinner.add_style_class_name('system-status-icon');
+    this._panelBox.add_child(this._spinner);
 
     this._recordingPill = new St.BoxLayout({
       vertical: false,
@@ -156,12 +265,25 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       return Clutter.EVENT_PROPAGATE;
     });
 
-    this._recordItem = new PopupMenu.PopupMenuItem('Start Recording');
+    this._recordItem = new PopupMenu.PopupImageMenuItem(
+      'Start Recording',
+      'audio-input-microphone-symbolic',
+    );
+    this._shortcutHintLabel = new St.Label({
+      text: '',
+      style_class: 'transcriber-menu-meta',
+      x_expand: true,
+      x_align: Clutter.ActorAlign.END,
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._recordItem.add_child(this._shortcutHintLabel);
     this._recordActivateId = this._recordItem.connect('activate', () => {
       this._handleRecordAction();
     });
 
     this._languageSubMenu = new PopupMenu.PopupSubMenuMenuItem('Language');
+    disableSubMenuAnimation(this._languageSubMenu);
 
     const postProcessEnabled = this._settings.get_boolean('postprocess-enabled');
     this._postProcessSwitch = new PopupMenu.PopupSwitchMenuItem(
@@ -175,18 +297,29 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this._settings.set_boolean('postprocess-enabled', toggled);
     });
 
+    this._promptPresetSubMenu = new PopupMenu.PopupSubMenuMenuItem('Prompt Preset');
+    disableSubMenuAnimation(this._promptPresetSubMenu);
+    this._providerPresetSubMenu = new PopupMenu.PopupSubMenuMenuItem('Provider');
+    disableSubMenuAnimation(this._providerPresetSubMenu);
+
     this._historySection = new PopupMenu.PopupMenuSection();
 
-    this._prefsItem = new PopupMenu.PopupMenuItem('Preferences…');
+    this._prefsItem = new PopupMenu.PopupImageMenuItem(
+      'Preferences…',
+      'preferences-system-symbolic',
+    );
     this._prefsActivateId = this._prefsItem.connect('activate', () => {
       this._onOpenPreferences();
     });
 
     if (this.menu instanceof PopupMenu.PopupMenu) {
+      this.menu.box.add_style_class_name('transcriber-panel-menu');
       this.menu.addMenuItem(this._recordItem);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-      this.menu.addMenuItem(this._languageSubMenu);
       this.menu.addMenuItem(this._postProcessSwitch);
+      this.menu.addMenuItem(this._languageSubMenu);
+      this.menu.addMenuItem(this._promptPresetSubMenu);
+      this.menu.addMenuItem(this._providerPresetSubMenu);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Recent History'));
       this.menu.addMenuItem(this._historySection);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -200,6 +333,9 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
 
     this._settingsSignalIds.push(
+      this._settings.connect('changed::record-hotkey', () => {
+        this._syncShortcutHint();
+      }),
       this._settings.connect('changed::language-mode', () => {
         this._rebuildLanguageMenu();
       }),
@@ -208,6 +344,21 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       }),
       this._settings.connect('changed::postprocess-enabled', () => {
         this._syncPostProcessSwitch();
+      }),
+      this._settings.connect('changed::postprocess-prompts-json', () => {
+        this._rebuildPromptPresetMenu();
+      }),
+      this._settings.connect('changed::postprocess-prompt-id', () => {
+        this._rebuildPromptPresetMenu();
+      }),
+      this._settings.connect('changed::postprocess-provider-presets-json', () => {
+        this._rebuildProviderPresetMenu();
+      }),
+      this._settings.connect('changed::postprocess-provider-preset-id', () => {
+        this._rebuildProviderPresetMenu();
+      }),
+      this._settings.connect('changed::postprocess-provider', () => {
+        this._rebuildProviderPresetMenu();
       }),
     );
 
@@ -221,65 +372,72 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
 
     this._state = state;
-    for (const cls of PANEL_STATE_CLASSES) {
-      this._icon.remove_style_class_name(cls);
-    }
+
+    const isInProgress = state === 'TRANSCRIBING' || state === 'POST_PROCESSING';
 
     if (state === 'RECORDING') {
       this.add_style_class_name('screen-recording-indicator');
+      this._spinner.stop();
       this._icon.hide();
       this._recordingPill.show();
       this._startRecordingTimer();
       if (this.menu instanceof PopupMenu.PopupMenu && this.menu.isOpen) {
         this.menu.close(BoxPointer.PopupAnimation.NONE);
       }
+    } else if (isInProgress) {
+      this.remove_style_class_name('screen-recording-indicator');
+      this._stopRecordingTimer();
+      this._recordingPill.hide();
+      this._icon.hide();
+      this._spinner.play();
     } else {
       this.remove_style_class_name('screen-recording-indicator');
       this._stopRecordingTimer();
       this._recordingPill.hide();
+      this._spinner.stop();
       this._icon.show();
     }
 
     switch (state) {
       case 'IDLE':
         this._icon.icon_name = 'audio-input-microphone-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-idle');
         this._recordItem.label.text = 'Start Recording';
+        this._recordItem.setIcon('audio-input-microphone-symbolic');
         this._recordItem.setSensitive(true);
         break;
       case 'RECORDING':
         this._icon.icon_name = 'media-record-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-recording');
         this._recordItem.label.text = 'Stop Recording';
+        this._recordItem.setIcon('media-playback-stop-symbolic');
         this._recordItem.setSensitive(true);
         break;
       case 'TRANSCRIBING':
-        this._icon.icon_name = 'emblem-synchronizing-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-transcribing');
         this._recordItem.label.text = this._onCancel ? 'Cancel Transcription' : 'Transcribing…';
+        this._recordItem.setIcon('process-stop-symbolic');
         this._recordItem.setSensitive(Boolean(this._onCancel));
         break;
       case 'POST_PROCESSING':
-        this._icon.icon_name = 'document-edit-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-postprocessing');
         this._recordItem.label.text = this._onCancel
           ? 'Cancel Post-Processing'
           : 'Post-Processing…';
+        this._recordItem.setIcon('process-stop-symbolic');
         this._recordItem.setSensitive(Boolean(this._onCancel));
         break;
       case 'OUTPUTTING':
         this._icon.icon_name = 'object-select-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-outputting');
         this._recordItem.label.text = 'Outputting…';
+        this._recordItem.setIcon('object-select-symbolic');
         this._recordItem.setSensitive(false);
         break;
       case 'ERROR':
-        this._icon.icon_name = 'dialog-error-symbolic';
-        this._icon.add_style_class_name('transcriber-panel-error');
+        this._icon.icon_name = 'dialog-warning-symbolic';
         this._recordItem.label.text = 'Start Recording';
+        this._recordItem.setIcon('audio-input-microphone-symbolic');
         this._recordItem.setSensitive(true);
         break;
     }
+
+    this._syncShortcutHint();
   }
 
   setInstalledPacks(packIds: readonly string[]): void {
@@ -305,6 +463,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._destroyed = true;
 
     this._stopRecordingTimer();
+    this._spinner.stop();
 
     if (this._capturedEventId !== null) {
       this.disconnect(this._capturedEventId);
@@ -363,9 +522,23 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     if (this._getRecentHistory) {
       this._historyEntries = [...this._getRecentHistory()];
     }
+    this._syncShortcutHint();
     this._rebuildLanguageMenu();
-    this._rebuildHistorySection();
     this._syncPostProcessSwitch();
+    this._rebuildPromptPresetMenu();
+    this._rebuildProviderPresetMenu();
+    this._rebuildHistorySection();
+  }
+
+  private _syncShortcutHint(): void {
+    if (this._destroyed) {
+      return;
+    }
+    const showHint = this._state === 'IDLE' || this._state === 'ERROR';
+    const bindings = this._settings.get_strv('record-hotkey');
+    const formatted = showHint ? formatShortcutHint(bindings[0] ?? '') : '';
+    this._shortcutHintLabel.text = formatted;
+    this._shortcutHintLabel.visible = formatted.length > 0;
   }
 
   private _syncPostProcessSwitch(): void {
@@ -418,6 +591,70 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
   }
 
+  private _rebuildPromptPresetMenu(): void {
+    if (this._destroyed) {
+      return;
+    }
+
+    const rawJson = this._settings.get_string('postprocess-prompts-json');
+    const activeId = this._settings.get_string('postprocess-prompt-id');
+    const presets = mergePromptPresets(rawJson);
+    const active = presets.find((p) => p.id === activeId) ?? presets[0];
+
+    this._promptPresetSubMenu.label.text = `Prompt Preset: ${active?.name ?? 'Default'}`;
+    this._promptPresetSubMenu.menu.removeAll();
+
+    for (const preset of presets) {
+      const item = new PopupMenu.PopupMenuItem(preset.name);
+      item.setOrnament(preset.id === active?.id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+      item.connect('activate', () => {
+        this._settings.set_string('postprocess-prompt-id', preset.id);
+      });
+      this._promptPresetSubMenu.menu.addMenuItem(item);
+    }
+  }
+
+  private _readLegacyProviderSettings(): LegacyProviderSettings {
+    const rawProvider = this._settings.get_string('postprocess-provider');
+    const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
+    const rawThinking = this._settings.get_string('postprocess-thinking-level');
+    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
+    return {
+      provider,
+      baseUrl: this._settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
+      model: this._settings.get_string('postprocess-model'),
+      thinkingLevel,
+    };
+  }
+
+  private _rebuildProviderPresetMenu(): void {
+    if (this._destroyed) {
+      return;
+    }
+
+    const legacy = this._readLegacyProviderSettings();
+    const rawJson = this._settings.get_string('postprocess-provider-presets-json');
+    const activeId = this._settings.get_string('postprocess-provider-preset-id');
+    const presets = ensureProviderPresets(rawJson, legacy);
+    const active = presets.find((p) => p.id === activeId) ?? presets[0];
+
+    this._providerPresetSubMenu.label.text = `Provider: ${active?.name ?? 'Default'}`;
+    this._providerPresetSubMenu.menu.removeAll();
+
+    for (const preset of presets) {
+      const item = new PopupMenu.PopupMenuItem(preset.name);
+      item.setOrnament(preset.id === active?.id ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+      item.connect('activate', () => {
+        this._settings.set_string('postprocess-provider-preset-id', preset.id);
+        this._settings.set_string('postprocess-provider', preset.provider);
+        this._settings.set_string('postprocess-base-url', preset.baseUrl);
+        this._settings.set_string('postprocess-model', preset.model);
+        this._settings.set_string('postprocess-thinking-level', preset.thinkingLevel);
+      });
+      this._providerPresetSubMenu.menu.addMenuItem(item);
+    }
+  }
+
   private _rebuildHistorySection(): void {
     if (this._destroyed) {
       return;
@@ -439,6 +676,17 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     for (const entry of recent) {
       const copyable = getCopyableText(entry);
       const item = new PopupMenu.PopupMenuItem(formatHistoryPreview(entry));
+      const age = formatRelativeAge(entry.timestamp);
+      if (age.length > 0) {
+        const ageLabel = new St.Label({
+          text: age,
+          style_class: 'transcriber-menu-meta',
+          x_expand: true,
+          x_align: Clutter.ActorAlign.END,
+          y_align: Clutter.ActorAlign.CENTER,
+        });
+        item.add_child(ageLabel);
+      }
       if (copyable.length === 0) {
         item.setSensitive(false);
       } else {

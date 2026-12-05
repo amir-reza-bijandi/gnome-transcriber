@@ -25,18 +25,6 @@
   color: inherit;
 }
 
-.transcriber-pill-transcribing .transcriber-pill-icon {
-  color: -st-accent-color;
-}
-
-.transcriber-pill-postprocessing .transcriber-pill-icon {
-  color: -st-accent-color;
-}
-
-.transcriber-pill-outputting .transcriber-pill-icon {
-  color: -st-accent-color;
-}
-
 .transcriber-pill-error .transcriber-pill-icon,
 .transcriber-pill-error .transcriber-pill-status {
   color: #e01b24;
@@ -103,31 +91,21 @@
   text-align: left;
 }
 
-.transcriber-panel-recording {
-  color: -st-accent-color;
-}
-
 .transcriber-panel-recording-time {
   font-feature-settings: 'tnum';
 }
 
-.transcriber-panel-transcribing {
-  color: -st-accent-color;
-}
-
-.transcriber-panel-postprocessing {
-  color: -st-accent-color;
-}
-
-.transcriber-panel-outputting {
-  color: -st-accent-color;
-}
-
-.transcriber-panel-error {
-  color: #e01b24;
+.transcriber-panel-menu {
+  min-width: 280px;
 }
 
 .transcriber-menu-empty {
   font-style: italic;
   opacity: 0.65;
+}
+
+.transcriber-menu-meta {
+  opacity: 0.6;
+  font-size: 0.85em;
+  margin-left: 12px;
 }

@@ -113,21 +113,21 @@ export const DEFAULT_PROMPT_PRESETS: readonly PromptPreset[] = [
     id: 'clean-dictation',
     name: 'Clean Dictation',
     prompt:
-      'Clean up the dictated transcription by fixing punctuation, capitalization, and obvious speech-to-text errors while preserving the speaker’s exact wording, tone, and language. Output only the cleaned text with no explanations.',
+      'Clean up the dictated transcription by fixing punctuation, capitalization, and obvious speech-to-text errors while strictly preserving the speaker’s exact wording, language, tone, and level of formality (keep colloquial or casual speech colloquial, and formal speech formal—never rewrite spoken or conversational language into formal or literary style, especially in languages like Persian/Farsi). Output only the cleaned text with no explanations.',
     builtIn: true,
   },
   {
     id: 'grammar-punctuation',
     name: 'Grammar & Punctuation',
     prompt:
-      'Fix grammar, spelling, and punctuation in the dictated transcription while keeping the original meaning and language intact. Output only the corrected text with no commentary.',
+      'Fix spelling, punctuation, and clear grammatical errors in the dictated transcription while keeping the original meaning, language, tone, and level of formality intact. Do not change the register or turn colloquial/conversational speech into formal or literary language (especially in languages like Persian/Farsi). Output only the corrected text with no commentary.',
     builtIn: true,
   },
   {
     id: 'concise',
     name: 'Concise',
     prompt:
-      'Rewrite the dictated transcription to be clear, tight, and concise while preserving all key facts and the original language. Remove filler words and repetition. Output only the rewritten text.',
+      'Rewrite the dictated transcription to be clear, tight, and concise while preserving all key facts, the original language, and the speaker’s exact tone and level of formality. Remove filler words and repetition without changing the register or turning colloquial/conversational speech into formal or literary style (especially in languages like Persian/Farsi). Output only the rewritten text.',
     builtIn: true,
   },
 ];

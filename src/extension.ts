@@ -303,6 +303,9 @@ export default class TranscriberExtension extends Extension {
         },
         getInstalledPacks: () => this.getInstalledPacks(),
         getRecentHistory: () => this.getRecentHistory(),
+        onCopyHistoryEntry: () => {
+          this.showOsd('edit-copy-symbolic', 'Copied to clipboard');
+        },
       });
       const rawBox = this.settings.get_string('panel-indicator-box');
       const box = rawBox === 'left' || rawBox === 'center' ? rawBox : 'right';
@@ -327,11 +330,11 @@ export default class TranscriberExtension extends Extension {
   private showOsd(iconName: string, label: string): void {
     const icon = Gio.ThemedIcon.new(iconName);
     const osd = Main.osdWindowManager as {
-      show?: (monitorIndex: number, icon: Gio.Icon, label: string) => void;
+      showOne?: (monitorIndex: number, icon: Gio.Icon, label: string) => void;
       showAll?: (icon: Gio.Icon, label: string) => void;
     };
-    if (typeof osd?.show === 'function') {
-      osd.show(Main.layoutManager.focusIndex, icon, label);
+    if (typeof osd?.showOne === 'function') {
+      osd.showOne(Main.layoutManager.focusIndex, icon, label);
     } else if (typeof osd?.showAll === 'function') {
       osd.showAll(icon, label);
     }

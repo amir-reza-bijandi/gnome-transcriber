@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
+import * as Animation from 'resource:///org/gnome/shell/ui/animation.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { PillPosition, SessionState } from '../core/types.js';
 
@@ -13,7 +14,6 @@ const BAR_SMOOTHING_ALPHA = 0.45;
 const PILL_BOTTOM_MARGIN = 56;
 const PILL_TOP_MARGIN = 48;
 const ERROR_AUTO_HIDE_MS = 3500;
-const STATUS_PULSE_INTERVAL_MS = 350;
 const MAX_ERROR_MESSAGE_LENGTH = 96;
 const DEFAULT_LIVE_PREVIEW_MAX_LINES = 3;
 const MIN_LIVE_PREVIEW_LINES = 1;
@@ -99,6 +99,7 @@ export class FloatingPill {
   private readonly container: St.BoxLayout;
   private readonly pillBox: St.BoxLayout;
   private readonly icon: St.Icon;
+  private readonly spinner: Animation.Spinner;
   private readonly barsBox: St.BoxLayout;
   private readonly bars: St.Widget[] = [];
   private readonly smoothedLevels: number[] = new Array<number>(BAR_COUNT).fill(0);
@@ -117,9 +118,6 @@ export class FloatingPill {
   private isShowing = false;
 
   private errorHideTimerId: number | null = null;
-  private pulseTimerId: number | null = null;
-  private pulseStep = 0;
-  private statusBaseText = '';
   private monitorsChangedId: number | null = null;
   private closeClickedId: number | null = null;
   private destroyed = false;
@@ -158,6 +156,13 @@ export class FloatingPill {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this.pillBox.add_child(this.icon);
+
+    this.spinner = new Animation.Spinner(16, {
+      animate: false,
+      hideOnStop: true,
+    });
+    this.spinner.y_align = Clutter.ActorAlign.CENTER;
+    this.pillBox.add_child(this.spinner);
 
     this.barsBox = new St.BoxLayout({
       style_class: 'transcriber-pill-bars',
@@ -250,20 +255,20 @@ export class FloatingPill {
 
     this.state = state;
     this.clearErrorTimer();
-    this.clearPulseTimer();
-    this.clearStateClasses();
 
-    if (state === 'IDLE') {
-      this.resetBars();
-      this.clearLivePreview();
+    if (state === 'IDLE' || state === 'OUTPUTTING') {
       this.hideOverlay();
       return;
     }
 
+    this.clearStateClasses();
+
     switch (state) {
       case 'RECORDING': {
         this.pillBox.add_style_class_name('transcriber-pill-recording');
+        this.spinner.stop();
         this.icon.icon_name = 'audio-input-microphone-symbolic';
+        this.icon.show();
         this.barsBox.show();
         this.statusLabel.hide();
         this.closeButton.show();
@@ -273,37 +278,31 @@ export class FloatingPill {
       }
       case 'TRANSCRIBING': {
         this.pillBox.add_style_class_name('transcriber-pill-transcribing');
-        this.icon.icon_name = 'emblem-synchronizing-symbolic';
+        this.icon.hide();
+        this.spinner.play();
         this.barsBox.hide();
         this.previewBox.hide();
+        this.statusLabel.text = message?.trim() || 'Transcribing';
         this.statusLabel.show();
         this.closeButton.show();
-        this.startStatusPulse(message?.trim() || 'Transcribing');
         break;
       }
       case 'POST_PROCESSING': {
         this.pillBox.add_style_class_name('transcriber-pill-postprocessing');
-        this.icon.icon_name = 'document-edit-symbolic';
+        this.icon.hide();
+        this.spinner.play();
         this.barsBox.hide();
         this.previewBox.hide();
+        this.statusLabel.text = message?.trim() || 'Refining';
         this.statusLabel.show();
         this.closeButton.show();
-        this.startStatusPulse(message?.trim() || 'Refining');
-        break;
-      }
-      case 'OUTPUTTING': {
-        this.pillBox.add_style_class_name('transcriber-pill-outputting');
-        this.icon.icon_name = 'object-select-symbolic';
-        this.barsBox.hide();
-        this.previewBox.hide();
-        this.statusLabel.text = message?.trim() || 'Done';
-        this.statusLabel.show();
-        this.closeButton.hide();
         break;
       }
       case 'ERROR': {
         this.pillBox.add_style_class_name('transcriber-pill-error');
+        this.spinner.stop();
         this.icon.icon_name = 'dialog-error-symbolic';
+        this.icon.show();
         this.barsBox.hide();
         this.previewBox.hide();
         this.statusLabel.text = truncateText(
@@ -393,7 +392,7 @@ export class FloatingPill {
     this.destroyed = true;
 
     this.clearErrorTimer();
-    this.clearPulseTimer();
+    this.spinner.stop();
     this.container.remove_all_transitions();
     this.pillBox.remove_all_transitions();
     this.previewBox.remove_all_transitions();
@@ -549,32 +548,6 @@ export class FloatingPill {
     }
   }
 
-  private startStatusPulse(baseText: string): void {
-    this.statusBaseText = baseText;
-    this.pulseStep = 1;
-    this.statusLabel.text = `${this.statusBaseText}.`;
-
-    this.pulseTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STATUS_PULSE_INTERVAL_MS, () => {
-      if (this.destroyed) {
-        this.pulseTimerId = null;
-        return GLib.SOURCE_REMOVE;
-      }
-      this.pulseStep = (this.pulseStep % 3) + 1;
-      this.statusLabel.text = `${this.statusBaseText}${'.'.repeat(this.pulseStep)}`;
-      if (this.container.visible) {
-        this.reposition();
-      }
-      return GLib.SOURCE_CONTINUE;
-    });
-  }
-
-  private clearPulseTimer(): void {
-    if (this.pulseTimerId !== null) {
-      GLib.Source.remove(this.pulseTimerId);
-      this.pulseTimerId = null;
-    }
-  }
-
   private scheduleErrorAutoHide(): void {
     this.errorHideTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ERROR_AUTO_HIDE_MS, () => {
       this.errorHideTimerId = null;
@@ -608,7 +581,6 @@ export class FloatingPill {
     if (this.destroyed) {
       return;
     }
-    this.reposition();
     if (!this.isShowing) {
       this.isShowing = true;
       this.container.remove_all_transitions();
@@ -616,6 +588,7 @@ export class FloatingPill {
       this.container.translation_y =
         this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX;
       this.container.show();
+      this.reposition();
       this.container.ease({
         opacity: 255,
         translationY: 0,
@@ -624,11 +597,18 @@ export class FloatingPill {
       });
     } else {
       this.container.show();
+      this.reposition();
     }
   }
 
   private hideOverlay(): void {
-    if (this.destroyed || (!this.isShowing && !this.container.visible)) {
+    if (this.destroyed) {
+      return;
+    }
+    if (!this.isShowing && !this.container.visible) {
+      this.spinner.stop();
+      this.resetBars();
+      this.clearLivePreview();
       return;
     }
     this.isShowing = false;
@@ -641,13 +621,16 @@ export class FloatingPill {
       onComplete: () => {
         if (!this.destroyed && !this.isShowing) {
           this.container.hide();
+          this.spinner.stop();
+          this.resetBars();
+          this.clearLivePreview();
         }
       },
     });
   }
 
   private syncVisibilityAndPosition(): void {
-    if (this.position === 'hidden' || this.state === 'IDLE') {
+    if (this.position === 'hidden' || this.state === 'IDLE' || this.state === 'OUTPUTTING') {
       this.hideOverlay();
       return;
     }
@@ -661,10 +644,10 @@ export class FloatingPill {
       return;
     }
 
-    const [, natWidth] = this.container.get_preferred_width(-1);
-    const [, natHeight] = this.container.get_preferred_height(natWidth);
+    this.container.set_width(monitor.width);
+    const [, natHeight] = this.container.get_preferred_height(monitor.width);
 
-    const x = Math.round(monitor.x + (monitor.width - natWidth) / 2);
+    const x = monitor.x;
     const y =
       this.position === 'top'
         ? Math.round(monitor.y + PILL_TOP_MARGIN)

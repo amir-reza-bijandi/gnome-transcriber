@@ -137,8 +137,8 @@ function createShortcutRow(
   const openCaptureDialog = (): void => {
     const dialog = new Adw.Dialog({
       title: `Set ${title}`,
-      content_width: 380,
-      content_height: 220,
+      content_width: 420,
+      content_height: 300,
     });
 
     const toolbarView = new Adw.ToolbarView();
@@ -152,6 +152,7 @@ function createShortcutRow(
       icon_name: 'input-keyboard-symbolic',
       title: `Press a key combination for "${title}"`,
       description: 'Press Escape to cancel or BackSpace to clear.',
+      css_classes: ['compact'],
     });
     toolbarView.set_content(statusPage);
     dialog.set_child(toolbarView);
@@ -205,7 +206,65 @@ function createShortcutRow(
   return row;
 }
 
-function parsePactlSources(stdout: string): MicSource[] {
+interface PactlSourceJson {
+  name?: unknown;
+  description?: unknown;
+  monitor_source?: unknown;
+  properties?: Record<string, unknown>;
+}
+
+function parsePactlSourcesJson(stdout: string): MicSource[] | null {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+
+    const rawSources: MicSource[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        continue;
+      }
+      const src = item as PactlSourceJson;
+      const name = typeof src.name === 'string' ? src.name.trim() : '';
+      if (name.length === 0 || name.endsWith('.monitor')) {
+        continue;
+      }
+      if (typeof src.monitor_source === 'string' && src.monitor_source.trim().length > 0) {
+        continue;
+      }
+      const props = src.properties;
+      if (props && props['device.class'] === 'monitor') {
+        continue;
+      }
+
+      const description = typeof src.description === 'string' ? src.description.trim() : '';
+      const deviceDesc =
+        props && typeof props['device.description'] === 'string'
+          ? props['device.description'].trim()
+          : '';
+      const nodeNick =
+        props && typeof props['node.nick'] === 'string' ? props['node.nick'].trim() : '';
+      const label = description || deviceDesc || nodeNick || name;
+      rawSources.push({ id: name, label });
+    }
+
+    const labelCounts = new Map<string, number>();
+    for (const src of rawSources) {
+      labelCounts.set(src.label, (labelCounts.get(src.label) ?? 0) + 1);
+    }
+
+    return rawSources.map((src) =>
+      (labelCounts.get(src.label) ?? 0) > 1
+        ? { id: src.id, label: `${src.label} (${src.id})` }
+        : src,
+    );
+  } catch {
+    return null;
+  }
+}
+
+function parsePactlSourcesShort(stdout: string): MicSource[] {
   const sources: MicSource[] = [];
   for (const rawLine of stdout.split('\n')) {
     const line = rawLine.trim();
@@ -222,32 +281,58 @@ function parsePactlSources(stdout: string): MicSource[] {
   return sources;
 }
 
-function listPactlSourcesAsync(cancellable: Gio.Cancellable): Promise<MicSource[]> {
+function runCommandStdoutAsync(
+  argv: string[],
+  cancellable: Gio.Cancellable,
+): Promise<string | null> {
   return new Promise((resolve) => {
     let proc: Gio.Subprocess;
     try {
       proc = Gio.Subprocess.new(
-        ['pactl', 'list', 'short', 'sources'],
+        argv,
         Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
       );
     } catch {
-      resolve([]);
+      resolve(null);
       return;
     }
 
     proc.communicate_utf8_async(null, cancellable, (_src, res) => {
       try {
         const [ok, stdout] = proc.communicate_utf8_finish(res);
-        if (!ok || !stdout) {
-          resolve([]);
+        if (!ok || !stdout || !proc.get_successful()) {
+          resolve(null);
           return;
         }
-        resolve(parsePactlSources(stdout));
+        resolve(stdout);
       } catch {
-        resolve([]);
+        resolve(null);
       }
     });
   });
+}
+
+async function listPactlSourcesAsync(cancellable: Gio.Cancellable): Promise<MicSource[]> {
+  const jsonStdout = await runCommandStdoutAsync(
+    ['pactl', '-f', 'json', 'list', 'sources'],
+    cancellable,
+  );
+  if (jsonStdout !== null) {
+    const parsed = parsePactlSourcesJson(jsonStdout);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+
+  if (cancellable.is_cancelled()) {
+    return [];
+  }
+
+  const shortStdout = await runCommandStdoutAsync(
+    ['pactl', 'list', 'short', 'sources'],
+    cancellable,
+  );
+  return shortStdout !== null ? parsePactlSourcesShort(shortStdout) : [];
 }
 
 export function buildGeneralPage(
