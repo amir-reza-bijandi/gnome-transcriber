@@ -150,7 +150,7 @@ export function buildHistoryPage(
 ): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({
     title: 'History',
-    icon_name: 'transcriber-history-symbolic',
+    icon_name: 'view-list-symbolic',
   });
 
   const activeRetries = new Set<Gio.Cancellable>();

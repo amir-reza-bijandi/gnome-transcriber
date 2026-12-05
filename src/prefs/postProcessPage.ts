@@ -36,7 +36,9 @@ const PROVIDER_LABELS: Readonly<Record<PostProcessProvider, string>> = {
 };
 
 interface ProviderRowTestState {
-  statusText: string | null;
+  statusLabel: string | null;
+  statusTooltip: string | null;
+  statusCssClass: 'dim-label' | 'success' | 'error' | null;
   testing: boolean;
   cancellable: Gio.Cancellable | null;
 }
@@ -44,6 +46,7 @@ interface ProviderRowTestState {
 interface ProviderRowWidgets {
   row: Adw.ActionRow;
   spinner: Gtk.Spinner;
+  statusBadge: Gtk.Label;
   testAction: Gio.SimpleAction;
   preset: ProviderPreset;
 }
@@ -77,11 +80,10 @@ function mirrorProviderPresetToLegacyKeys(settings: Gio.Settings, preset: Provid
   }
 }
 
-function formatProviderSubtitle(preset: ProviderPreset, statusText: string | null): string {
+function formatProviderSubtitle(preset: ProviderPreset): string {
   const providerLabel = PROVIDER_LABELS[preset.provider] ?? preset.provider;
   const modelLabel = preset.model.trim() || 'No model';
-  const base = `${providerLabel} · ${modelLabel}`;
-  return statusText ? `${base}\n${statusText}` : base;
+  return `${providerLabel} · ${modelLabel}`;
 }
 
 function formatPromptPreview(prompt: string): string {
@@ -143,7 +145,7 @@ export function buildPostProcessPage(
 ): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({
     title: 'Post-Processing',
-    icon_name: 'transcriber-sparkles-symbolic',
+    icon_name: 'star-new-symbolic',
   });
 
   let disposed = false;
@@ -249,14 +251,33 @@ export function buildPostProcessPage(
     }
     const state = providerTestStates.get(presetId);
     const testing = state?.testing ?? false;
-    const statusText = state?.statusText ?? null;
-    widgets.row.set_subtitle(formatProviderSubtitle(widgets.preset, statusText));
+    const statusLabel = state?.statusLabel ?? null;
+    const statusTooltip = state?.statusTooltip ?? null;
+    const statusCssClass = state?.statusCssClass ?? null;
+
     widgets.spinner.set_visible(testing);
     if (testing) {
       widgets.spinner.start();
     } else {
       widgets.spinner.stop();
     }
+
+    widgets.statusBadge.remove_css_class('dim-label');
+    widgets.statusBadge.remove_css_class('success');
+    widgets.statusBadge.remove_css_class('error');
+    if (statusLabel) {
+      widgets.statusBadge.set_label(statusLabel);
+      widgets.statusBadge.set_tooltip_text(statusTooltip);
+      if (statusCssClass) {
+        widgets.statusBadge.add_css_class(statusCssClass);
+      }
+      widgets.statusBadge.set_visible(true);
+    } else {
+      widgets.statusBadge.set_label('');
+      widgets.statusBadge.set_tooltip_text(null);
+      widgets.statusBadge.set_visible(false);
+    }
+
     widgets.testAction.set_enabled(!testing);
   };
 
@@ -266,7 +287,9 @@ export function buildPostProcessPage(
 
     const cancellable = new Gio.Cancellable();
     const state: ProviderRowTestState = {
-      statusText: 'Testing connection…',
+      statusLabel: 'Testing…',
+      statusTooltip: null,
+      statusCssClass: 'dim-label',
       testing: true,
       cancellable,
     };
@@ -299,9 +322,15 @@ export function buildPostProcessPage(
         }
         state.testing = false;
         state.cancellable = null;
-        state.statusText = result.ok
-          ? `Connected (${result.latencyMs} ms)`
-          : `Failed (${result.latencyMs} ms): ${result.error ?? 'Unknown error'}`;
+        if (result.ok) {
+          state.statusLabel = `Connected (${result.latencyMs} ms)`;
+          state.statusTooltip = null;
+          state.statusCssClass = 'success';
+        } else {
+          state.statusLabel = 'Failed';
+          state.statusTooltip = `Failed (${result.latencyMs} ms): ${result.error ?? 'Unknown error'}`;
+          state.statusCssClass = 'error';
+        }
         applyRowTestVisuals(preset.id);
       })
       .catch((err: unknown) => {
@@ -313,7 +342,9 @@ export function buildPostProcessPage(
         }
         state.testing = false;
         state.cancellable = null;
-        state.statusText = `Failed: ${err instanceof Error ? err.message : String(err)}`;
+        state.statusLabel = 'Failed';
+        state.statusTooltip = `Failed: ${err instanceof Error ? err.message : String(err)}`;
+        state.statusCssClass = 'error';
         applyRowTestVisuals(preset.id);
       });
   };
@@ -361,7 +392,7 @@ export function buildPostProcessPage(
           activatable: true,
         });
         row.set_title(preset.name);
-        row.set_subtitle(formatProviderSubtitle(preset, state?.statusText ?? null));
+        row.set_subtitle(formatProviderSubtitle(preset));
 
         const radio = new Gtk.CheckButton({
           active: preset.id === activeId,
@@ -391,6 +422,15 @@ export function buildPostProcessPage(
           spinner.start();
         }
         row.add_suffix(spinner);
+
+        const statusBadge = new Gtk.Label({
+          label: state?.statusLabel ?? '',
+          tooltip_text: state?.statusTooltip ?? null,
+          valign: Gtk.Align.CENTER,
+          visible: Boolean(state?.statusLabel),
+          css_classes: state?.statusCssClass ? ['caption', state.statusCssClass] : ['caption'],
+        });
+        row.add_suffix(statusBadge);
 
         const actionGroup = new Gio.SimpleActionGroup();
 
@@ -526,7 +566,7 @@ export function buildPostProcessPage(
         });
         row.add_suffix(menuBtn);
 
-        providerRowWidgets.set(preset.id, { row, spinner, testAction, preset });
+        providerRowWidgets.set(preset.id, { row, spinner, statusBadge, testAction, preset });
         providerDynamicRows.push(row);
         providerGroup.add(row);
       });
