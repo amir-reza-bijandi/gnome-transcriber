@@ -64,7 +64,14 @@ bash scripts/install.sh --link
 
 Run `pnpm run dev:session` from a Wayland terminal to build Transcriber and open a nested GNOME Shell with the extension enabled. On Fedora, install `mutter-devkit` first. Test dictation in an editor inside the nested desktop. Press Ctrl+C in the launching terminal and rerun the command after editing Shell code.
 
-The launcher stages the build in `dist/` and uses temporary desktop settings. If your Transcriber model directory exists, the test desktop shares it, including model downloads and deletions.
+To test the website installation experience from a checkout, run `pnpm install` and then `pnpm run dev:session --setup` from your Wayland desktop. This mode starts with a temporary home, empty models and settings, and omits the development helper from PATH. A system-wide helper in `/usr/bin` can still be discovered.
+
+1. Enable Transcriber in the nested desktop if prompted. The setup notification and panel warning should offer Preferences.
+2. Open General and copy the helper command. In a **second host terminal**, replace its final `| bash` with the exact temporary-home suffix printed by the launcher. The warning should switch to the language-pack step.
+3. In Languages, download a pack and wait for the panel warning to clear. In General, set a recording shortcut or start recording from the panel. Dictate into an editor inside the nested desktop and check the transcript and History.
+4. Stop the launcher with Ctrl+C. The setup session's helper and downloads are temporary.
+
+In the default mode, the launcher stages the build in `dist/` and uses temporary desktop settings. If your Transcriber model directory exists, the test desktop shares it, including model downloads and deletions.
 
 ```bash
 pnpm run typecheck
