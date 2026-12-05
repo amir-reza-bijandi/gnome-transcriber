@@ -32,7 +32,6 @@ const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
-const OVERLAY_SPACING_PX = 8;
 const STAGE_SWITCH_DURATION_MS = 140;
 const STAGE_SLIDE_OFFSET_PX = 6;
 
@@ -596,8 +595,10 @@ export class FloatingPill {
     let settleDeltaY = 0;
     if (this.position === 'bottom') {
       const monitor = Main.layoutManager.primaryMonitor;
-      const [, previewNatH] = this.previewBox.get_preferred_height(monitor ? monitor.width : -1);
-      settleDeltaY = Math.round(previewNatH + OVERLAY_SPACING_PX);
+      const forWidth = monitor ? monitor.width : -1;
+      const [, totalNatH] = this.container.get_preferred_height(forWidth);
+      const [, pillNatH] = this.pillBox.get_preferred_height(forWidth);
+      settleDeltaY = Math.round(Math.max(0, totalNatH - pillNatH));
     }
 
     this.previewBox.remove_all_transitions();
