@@ -1050,7 +1050,6 @@ export function buildGeneralPage(
 
   const soundCuesGroup = new Adw.PreferencesGroup({
     title: 'Sound Cues',
-    description: 'Play subtle audio indicators when dictation starts, stops, and finishes.',
   });
   soundCuesGroup.set_header_suffix(
     createGroupResetButton(
