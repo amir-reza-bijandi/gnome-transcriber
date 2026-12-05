@@ -3,6 +3,7 @@ import {
   formatHistoryProviderMeta,
   getHistoryBadge,
   getHistoryPostProcessAction,
+  getHistoryProcessedPaneTitle,
 } from '../../src/core/historyPresentation.js';
 import type { HistoryEntry } from '../../src/core/types.js';
 
@@ -19,8 +20,62 @@ function makeEntry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
 }
 
 describe('historyPresentation', () => {
-  it('distinguishes Post-processed, Raw, Post-process failed, and Failed badges', () => {
+  it('distinguishes step-specific, legacy Post-processed, Raw, Post-process failed, and Failed badges', () => {
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'ok',
+          processedText: 'Hello world.',
+          promptPresetName: 'Clean Dictation',
+        }),
+      ),
+    ).toEqual({
+      label: 'Refined',
+      cssClass: 'success',
+    });
+
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'ok',
+          processedText: 'Bonjour le monde.',
+          translatedTo: 'French',
+        }),
+      ),
+    ).toEqual({
+      label: 'Translated',
+      cssClass: 'success',
+    });
+
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'ok',
+          processedText: 'Bonjour.',
+          promptPresetName: 'Concise',
+          translatedTo: 'French',
+        }),
+      ),
+    ).toEqual({
+      label: 'Refined & Translated',
+      cssClass: 'success',
+    });
+
     expect(getHistoryBadge(makeEntry({ status: 'ok', processedText: 'Hello world.' }))).toEqual({
+      label: 'Post-processed',
+      cssClass: 'success',
+    });
+
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'ok',
+          processedText: 'Hello world.',
+          promptPresetName: '   ',
+          translatedTo: '',
+        }),
+      ),
+    ).toEqual({
       label: 'Post-processed',
       cssClass: 'success',
     });
@@ -30,12 +85,32 @@ describe('historyPresentation', () => {
       cssClass: 'dim-label',
     });
 
-    expect(getHistoryBadge(makeEntry({ status: 'postprocess_failed', error: 'HTTP 500' }))).toEqual(
-      {
-        label: 'Post-process failed',
-        cssClass: 'warning',
-      },
-    );
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'ok',
+          promptPresetName: 'Clean Dictation',
+          translatedTo: 'English',
+        }),
+      ),
+    ).toEqual({
+      label: 'Raw',
+      cssClass: 'dim-label',
+    });
+
+    expect(
+      getHistoryBadge(
+        makeEntry({
+          status: 'postprocess_failed',
+          promptPresetName: 'Clean Dictation',
+          translatedTo: 'English',
+          error: 'HTTP 500',
+        }),
+      ),
+    ).toEqual({
+      label: 'Post-process failed',
+      cssClass: 'warning',
+    });
 
     expect(
       getHistoryBadge(
@@ -75,7 +150,7 @@ describe('historyPresentation', () => {
     });
   });
 
-  it('formats provider/model metadata cleanly for both legacy and enriched entries', () => {
+  it('formats provider/model, prompt preset, and translation metadata cleanly', () => {
     expect(formatHistoryProviderMeta(makeEntry())).toBeNull();
 
     expect(
@@ -95,13 +170,54 @@ describe('historyPresentation', () => {
           provider: 'openai',
           model: 'gpt-4o-mini',
           providerPresetName: 'OpenRouter',
+          promptPresetName: 'Clean Dictation',
+        }),
+      ),
+    ).toBe('OpenRouter (gpt-4o-mini) · Clean Dictation');
+
+    expect(
+      formatHistoryProviderMeta(
+        makeEntry({
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          providerPresetName: 'OpenRouter',
           translatedTo: 'English',
         }),
       ),
-    ).toBe('OpenRouter (gpt-4o-mini) · Translated → English');
+    ).toBe('OpenRouter (gpt-4o-mini) · → English');
 
-    expect(formatHistoryProviderMeta(makeEntry({ translatedTo: 'French' }))).toBe(
-      'Translated → French',
+    expect(
+      formatHistoryProviderMeta(
+        makeEntry({
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          providerPresetName: 'OpenRouter',
+          promptPresetName: 'Clean Dictation',
+          translatedTo: 'English',
+        }),
+      ),
+    ).toBe('OpenRouter (gpt-4o-mini) · Clean Dictation · → English');
+
+    expect(formatHistoryProviderMeta(makeEntry({ translatedTo: 'French' }))).toBe('→ French');
+    expect(formatHistoryProviderMeta(makeEntry({ promptPresetName: 'Concise' }))).toBe('Concise');
+    expect(
+      formatHistoryProviderMeta(makeEntry({ promptPresetName: '   ', translatedTo: '  ' })),
+    ).toBeNull();
+  });
+
+  it('returns step-specific processed pane titles with legacy fallback', () => {
+    expect(getHistoryProcessedPaneTitle(makeEntry({ promptPresetName: 'Clean Dictation' }))).toBe(
+      'Refined',
     );
+    expect(getHistoryProcessedPaneTitle(makeEntry({ translatedTo: 'English' }))).toBe('Translated');
+    expect(
+      getHistoryProcessedPaneTitle(
+        makeEntry({ promptPresetName: 'Clean Dictation', translatedTo: 'English' }),
+      ),
+    ).toBe('Refined & Translated');
+    expect(getHistoryProcessedPaneTitle(makeEntry())).toBe('Processed');
+    expect(
+      getHistoryProcessedPaneTitle(makeEntry({ promptPresetName: '  ', translatedTo: '' })),
+    ).toBe('Processed');
   });
 });

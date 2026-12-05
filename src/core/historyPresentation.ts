@@ -16,11 +16,28 @@ export interface HistoryPostProcessAction {
   label: 'Post-Process' | 'Retry Post-Processing';
 }
 
+function resolveStepLabel(
+  entry: HistoryEntry,
+): 'Refined & Translated' | 'Refined' | 'Translated' | null {
+  const hasRefine = Boolean(entry.promptPresetName && entry.promptPresetName.trim().length > 0);
+  const hasTranslate = Boolean(entry.translatedTo && entry.translatedTo.trim().length > 0);
+  if (hasRefine && hasTranslate) {
+    return 'Refined & Translated';
+  }
+  if (hasRefine) {
+    return 'Refined';
+  }
+  if (hasTranslate) {
+    return 'Translated';
+  }
+  return null;
+}
+
 export function getHistoryBadge(entry: HistoryEntry): HistoryBadgeInfo {
   switch (entry.status) {
     case 'ok':
       if (entry.processedText && entry.processedText.trim().length > 0) {
-        return { label: 'Post-processed', cssClass: 'success' };
+        return { label: resolveStepLabel(entry) ?? 'Post-processed', cssClass: 'success' };
       }
       return { label: 'Raw', cssClass: 'dim-label' };
     case 'postprocess_failed':
@@ -28,6 +45,10 @@ export function getHistoryBadge(entry: HistoryEntry): HistoryBadgeInfo {
     case 'transcription_failed':
       return { label: 'Failed', cssClass: 'error' };
   }
+}
+
+export function getHistoryProcessedPaneTitle(entry: HistoryEntry): string {
+  return resolveStepLabel(entry) ?? 'Processed';
 }
 
 export function getHistoryPostProcessAction(entry: HistoryEntry): HistoryPostProcessAction {
@@ -45,6 +66,7 @@ export function formatHistoryProviderMeta(entry: HistoryEntry): string | null {
   const providerLabel =
     entry.providerPresetName?.trim() || (entry.provider ? PROVIDER_LABELS[entry.provider] : '');
   const model = entry.model?.trim() || '';
+  const promptPresetName = entry.promptPresetName?.trim() || '';
   const translatedTo = entry.translatedTo?.trim() || '';
 
   const parts: string[] = [];
@@ -56,8 +78,12 @@ export function formatHistoryProviderMeta(entry: HistoryEntry): string | null {
     parts.push(model);
   }
 
+  if (promptPresetName.length > 0) {
+    parts.push(promptPresetName);
+  }
+
   if (translatedTo.length > 0) {
-    parts.push(`Translated → ${translatedTo}`);
+    parts.push(`→ ${translatedTo}`);
   }
 
   return parts.length > 0 ? parts.join(' · ') : null;
