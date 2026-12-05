@@ -1,4 +1,4 @@
-# Transcriber
+# Gnome Transcriber
 
 On-device speech-to-text dictation extension for GNOME Shell 50 (Wayland), powered by [tinyasr](https://github.com/dkaraush/tinyasr) and [tinylid](https://github.com/dkaraush/tinylid), with optional LLM post-processing.
 
