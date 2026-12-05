@@ -1,0 +1,49 @@
+/**
+ * Canonical GSettings key groupings for per-section and global "Reset to Defaults" actions.
+ * Pure TypeScript (no gi://* imports) so unit tests verify 1:1 coverage with the schema XML.
+ */
+export const SETTINGS_GROUPS = {
+  shortcuts: [
+    'record-hotkey',
+    'invert-postprocess-hotkey',
+    'cancel-hotkey',
+    'cycle-preset-hotkey',
+    'cycle-provider-preset-hotkey',
+    'activation-mode',
+  ],
+  audio: ['mic-device', 'max-recording-seconds'],
+  output: ['output-mode', 'preserve-clipboard', 'paste-delay-ms', 'terminal-classes'],
+  pill: [
+    'pill-position',
+    'pill-visualizer-style',
+    'pill-visualizer-sensitivity',
+    'live-preview-enabled',
+    'live-preview-max-lines',
+  ],
+  panel: ['panel-indicator-enabled', 'panel-indicator-box', 'panel-indicator-offset'],
+  languages: ['language-mode', 'active-language-pack'],
+  postprocessProvider: [
+    'postprocess-enabled',
+    'postprocess-provider-preset-id',
+    'postprocess-provider-presets-json',
+    'postprocess-provider',
+    'postprocess-base-url',
+    'postprocess-model',
+    'postprocess-thinking-level',
+  ],
+  postprocessPrompt: ['postprocess-prompt-id', 'postprocess-prompts-json'],
+  postprocessReliability: ['postprocess-timeout-sec', 'postprocess-fallback-raw'],
+  history: ['history-max-entries'],
+} as const;
+
+export const EXCLUDED_RESET_SETTINGS_KEYS = ['postprocess-api-key-fallback'] as const;
+
+export const ALL_RESETTABLE_SETTINGS_KEYS: readonly string[] =
+  Object.values(SETTINGS_GROUPS).flat();
+
+export function hasModifiedSetting(
+  keys: readonly string[],
+  isKeyModified: (key: string) => boolean,
+): boolean {
+  return keys.some((key) => isKeyModified(key));
+}

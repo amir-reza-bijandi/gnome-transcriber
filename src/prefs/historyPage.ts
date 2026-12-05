@@ -3,6 +3,8 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 import type { HistoryStore } from '../core/history.js';
+import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import { createGroupResetButton } from './resetHelpers.js';
 import {
   formatHistoryProviderMeta,
   getHistoryBadge,
@@ -121,6 +123,14 @@ export function buildHistoryPage(
   const storageGroup = new Adw.PreferencesGroup({
     title: 'Storage',
   });
+  storageGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.history,
+      { tooltip: 'Reset history storage settings to defaults' },
+      registerCleanup,
+    ),
+  );
 
   const maxEntriesRow = new Adw.SpinRow({
     title: 'Maximum History Entries',

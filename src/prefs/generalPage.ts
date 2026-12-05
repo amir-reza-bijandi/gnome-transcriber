@@ -9,6 +9,8 @@ import type {
   PillPosition,
   PillVisualizerStyle,
 } from '../core/types.js';
+import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import { createGroupResetButton, createResetAllGroup } from './resetHelpers.js';
 import {
   MAX_VISUALIZER_SENSITIVITY,
   MIN_VISUALIZER_SENSITIVITY,
@@ -603,6 +605,14 @@ export function buildGeneralPage(
   const shortcutsGroup = new Adw.PreferencesGroup({
     title: 'Shortcuts & Activation',
   });
+  shortcutsGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.shortcuts,
+      { tooltip: 'Reset shortcuts and activation to defaults' },
+      registerCleanup,
+    ),
+  );
 
   shortcutsGroup.add(
     createShortcutRow(settings, 'record-hotkey', 'Record Hotkey', undefined, registerCleanup),
@@ -735,7 +745,21 @@ export function buildGeneralPage(
     css_classes: ['flat'],
   });
   refreshMicButton.connect('clicked', refreshMics);
-  audioGroup.set_header_suffix(refreshMicButton);
+  const audioHeaderBox = new Gtk.Box({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    spacing: 4,
+    valign: Gtk.Align.CENTER,
+  });
+  audioHeaderBox.append(refreshMicButton);
+  audioHeaderBox.append(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.audio,
+      { tooltip: 'Reset audio input settings to defaults' },
+      registerCleanup,
+    ),
+  );
+  audioGroup.set_header_suffix(audioHeaderBox);
   audioGroup.add(micRow);
 
   const maxDurationRow = new Adw.SpinRow({
@@ -759,6 +783,14 @@ export function buildGeneralPage(
     title: 'Output & Paste',
     description: 'Direct Paste is recommended on Wayland for Persian and Unicode text.',
   });
+  outputGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.output,
+      { tooltip: 'Reset output and paste settings to defaults' },
+      registerCleanup,
+    ),
+  );
 
   outputGroup.add(
     createChoiceComboRow(
@@ -841,6 +873,14 @@ export function buildGeneralPage(
   const pillGroup = new Adw.PreferencesGroup({
     title: 'Floating Pill',
   });
+  pillGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.pill,
+      { tooltip: 'Reset floating pill settings to defaults' },
+      registerCleanup,
+    ),
+  );
 
   pillGroup.add(
     createChoiceComboRow(
@@ -898,6 +938,14 @@ export function buildGeneralPage(
   const panelGroup = new Adw.PreferencesGroup({
     title: 'Top Panel Indicator',
   });
+  panelGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.panel,
+      { tooltip: 'Reset top panel indicator settings to defaults' },
+      registerCleanup,
+    ),
+  );
 
   const panelIndicatorRow = new Adw.SwitchRow({
     title: 'Show Top Panel Indicator',
@@ -936,6 +984,9 @@ export function buildGeneralPage(
   panelGroup.add(panelOffsetRow);
 
   page.add(panelGroup);
+
+  // --- Reset All ---
+  page.add(createResetAllGroup(settings, registerCleanup));
 
   return page;
 }

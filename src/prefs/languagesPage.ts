@@ -2,6 +2,8 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 import { MODEL_CATALOG, SILERO_VAD_META, TINYLID_META } from '../core/catalog.js';
+import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import { createGroupResetButton } from './resetHelpers.js';
 import { DownloadCancelledError, type ModelDownloader } from '../core/downloader.js';
 import { wrapGioCancellable } from '../core/gjsDownloaderAdapter.js';
 import type { DownloadProgress, LanguageMode, LanguagePackMeta } from '../core/types.js';
@@ -56,6 +58,14 @@ export function buildLanguagesPage(
     description:
       'English + Persian (en-fa) handles both languages in one pack. Silero VAD is installed automatically with your first pack.',
   });
+  modeGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.languages,
+      { tooltip: 'Reset language mode and active pack to defaults' },
+      registerCleanup,
+    ),
+  );
 
   const modeRow = new Adw.ComboRow({
     title: 'Selection Mode',

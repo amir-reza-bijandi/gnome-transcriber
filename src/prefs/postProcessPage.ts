@@ -8,6 +8,8 @@ import type {
   ProviderPreset,
   ThinkingLevel,
 } from '../core/types.js';
+import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import { createGroupResetButton } from './resetHelpers.js';
 import {
   addCustomPreset,
   addProviderPreset,
@@ -274,6 +276,21 @@ export function buildPostProcessPage(
   providerPresetActionsBox.append(addProviderPresetBtn);
   providerPresetActionsBox.append(renameProviderPresetBtn);
   providerPresetActionsBox.append(deleteProviderPresetBtn);
+  providerPresetActionsBox.append(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.postprocessProvider,
+      {
+        tooltip: 'Reset LLM provider settings to defaults',
+        confirm: {
+          heading: 'Reset LLM Provider Settings?',
+          body: 'This will restore default provider settings and remove custom provider presets. Saved API keys in your keyring will not be deleted.',
+          confirmLabel: 'Reset Provider',
+        },
+      },
+      registerCleanup,
+    ),
+  );
   providerGroup.set_header_suffix(providerPresetActionsBox);
 
   const loadProviderPresets = (): ProviderPreset[] =>
@@ -622,8 +639,18 @@ export function buildPostProcessPage(
       syncProviderUiFromSettings(false, true);
     },
   );
+  const providerPresetsJsonChangedId = settings.connect(
+    'changed::postprocess-provider-presets-json',
+    () => {
+      if (updatingProviderPresetIdInternally || syncingProviderUi) {
+        return;
+      }
+      syncProviderUiFromSettings(true, true);
+    },
+  );
   registerCleanup(() => {
     settings.disconnect(providerPresetIdChangedId);
+    settings.disconnect(providerPresetsJsonChangedId);
   });
 
   const testRow = new Adw.ActionRow({ use_markup: false });
@@ -697,6 +724,21 @@ export function buildPostProcessPage(
   presetActionsBox.append(renamePresetBtn);
   presetActionsBox.append(deletePresetBtn);
   presetActionsBox.append(resetPresetBtn);
+  presetActionsBox.append(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.postprocessPrompt,
+      {
+        tooltip: 'Reset all prompt presets to defaults',
+        confirm: {
+          heading: 'Reset Prompt Presets?',
+          body: 'This will restore all built-in prompts to their defaults and remove custom prompt presets.',
+          confirmLabel: 'Reset Prompts',
+        },
+      },
+      registerCleanup,
+    ),
+  );
   promptGroup.set_header_suffix(presetActionsBox);
 
   const promptBuffer = new Gtk.TextBuffer();
@@ -905,10 +947,20 @@ export function buildPostProcessPage(
   });
 
   const promptIdChangedId = settings.connect('changed::postprocess-prompt-id', () => {
+    if (syncingPrompt) {
+      return;
+    }
     syncPromptEditorFromSettings(false);
+  });
+  const promptsJsonChangedId = settings.connect('changed::postprocess-prompts-json', () => {
+    if (syncingPrompt) {
+      return;
+    }
+    syncPromptEditorFromSettings(true);
   });
   registerCleanup(() => {
     settings.disconnect(promptIdChangedId);
+    settings.disconnect(promptsJsonChangedId);
   });
 
   promptGroup.add(presetRow);
@@ -919,6 +971,14 @@ export function buildPostProcessPage(
   const reliabilityGroup = new Adw.PreferencesGroup({
     title: 'Reliability',
   });
+  reliabilityGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.postprocessReliability,
+      { tooltip: 'Reset reliability settings to defaults' },
+      registerCleanup,
+    ),
+  );
 
   const timeoutRow = new Adw.SpinRow({
     title: 'Request Timeout (seconds)',
