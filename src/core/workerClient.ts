@@ -9,7 +9,7 @@ export interface WorkerLogger {
 }
 
 export interface WorkerClientOptions {
-  helperPath: string;
+  getHelperPath: () => string;
   autoRestart?: boolean;
   initialRestartDelayMs?: number;
   maxRestartDelayMs?: number;
@@ -40,7 +40,7 @@ function isWorkerEvent(value: unknown): value is WorkerEvent {
  * auto-restart on unexpected termination.
  */
 export class WorkerClient implements WorkerTransport {
-  private readonly helperPath: string;
+  private readonly getHelperPath: () => string;
   private readonly autoRestart: boolean;
   private readonly initialRestartDelayMs: number;
   private readonly maxRestartDelayMs: number;
@@ -66,7 +66,7 @@ export class WorkerClient implements WorkerTransport {
   private readonly crashListeners = new Set<(reason: string) => void>();
 
   constructor(options: WorkerClientOptions) {
-    this.helperPath = options.helperPath;
+    this.getHelperPath = options.getHelperPath;
     this.autoRestart = options.autoRestart ?? true;
     this.initialRestartDelayMs = options.initialRestartDelayMs ?? DEFAULT_INITIAL_RESTART_DELAY_MS;
     this.maxRestartDelayMs = options.maxRestartDelayMs ?? DEFAULT_MAX_RESTART_DELAY_MS;
@@ -95,14 +95,15 @@ export class WorkerClient implements WorkerTransport {
       Gio.SubprocessFlags.STDOUT_PIPE |
       Gio.SubprocessFlags.STDERR_PIPE;
 
-    const subprocess = Gio.Subprocess.new([this.helperPath], flags);
+    const helperPath = this.getHelperPath();
+    const subprocess = Gio.Subprocess.new([helperPath], flags);
     const stdinPipe = subprocess.get_stdin_pipe();
     const stdoutPipe = subprocess.get_stdout_pipe();
     const stderrPipe = subprocess.get_stderr_pipe();
 
     if (!stdinPipe || !stdoutPipe) {
       subprocess.force_exit();
-      throw new Error(`Failed to open stdio pipes for helper: ${this.helperPath}`);
+      throw new Error(`Failed to open stdio pipes for helper: ${helperPath}`);
     }
 
     this.subprocess = subprocess;

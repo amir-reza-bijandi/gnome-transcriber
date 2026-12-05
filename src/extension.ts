@@ -73,8 +73,7 @@ export default class TranscriberExtension extends Extension {
     this.secretStore = new SecretStore(settings);
     this.postProcessor = new PostProcessor(new GjsHttpClient());
 
-    const helperPath = getHelperPath();
-    this.workerClient = new WorkerClient({ helperPath });
+    this.workerClient = new WorkerClient({ getHelperPath });
     this.outputSink = new WaylandOutputSink({ settings });
     this.audioDucker = new AudioDucker();
     this.soundPlayer = new ShellSoundPlayer();
