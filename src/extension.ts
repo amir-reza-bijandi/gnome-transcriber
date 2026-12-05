@@ -129,7 +129,7 @@ export default class TranscriberExtension extends Extension {
       settings,
       getState: () => this.sessionController?.getState() ?? 'IDLE',
       onStartRecording: () => {
-        this.sessionController?.startRecording();
+        this.startRecording();
       },
       onStopRecording: () => {
         this.sessionController?.stopRecording();
@@ -312,7 +312,7 @@ export default class TranscriberExtension extends Extension {
       const indicator = new PanelIndicator({
         settings: this.settings,
         onStartRecording: () => {
-          this.sessionController?.startRecording(false);
+          this.startRecording();
         },
         onStopRecording: () => {
           this.sessionController?.stopRecording();
@@ -422,6 +422,20 @@ export default class TranscriberExtension extends Extension {
     this.settings.set_string('postprocess-thinking-level', nextPreset.thinkingLevel);
 
     this.showOsd('network-server-symbolic', `Provider: ${nextPreset.name}`);
+  }
+
+  private startRecording(): void {
+    if (!this.workerClient?.isRunning()) {
+      if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
+        Main.notify(
+          'Transcriber',
+          'Open Preferences → General to install the transcription helper.',
+        );
+        return;
+      }
+      this.sendLoadModels();
+    }
+    this.sessionController?.startRecording();
   }
 
   private sendLoadModels(): void {

@@ -833,6 +833,7 @@ function createSoundCueRow(
 }
 
 export function buildGeneralPage(
+  window: Adw.PreferencesWindow,
   settings: Gio.Settings,
   registerCleanup: (fn: () => void) => void,
 ): Adw.PreferencesPage {
@@ -843,11 +844,10 @@ export function buildGeneralPage(
 
   if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
     const command =
-      'curl -fsSL https://raw.githubusercontent.com/amir-reza-bijandi/gnome-transcriber/cb7664e6b18febf8aae8305b987502c88b6dfb16/scripts/install-helper.sh | bash';
+      'curl -fsSL https://github.com/amir-reza-bijandi/gnome-transcriber/releases/download/helper-v0.1.0/install-helper.sh | bash';
     const group = new Adw.PreferencesGroup({
       title: 'Install the transcription helper',
-      description:
-        'Run this command in a terminal with Rust and Cargo installed, then re-enable Transcriber.',
+      description: 'Run this command in a terminal to install the helper for your Linux system.',
     });
     const row = new Adw.ActionRow({
       title: 'Helper installation command',
@@ -863,6 +863,17 @@ export function buildGeneralPage(
     row.set_activatable_widget(copy);
     group.add(row);
     page.add(group);
+
+    const focusId = window.connect('notify::is-active', () => {
+      if (window.is_active && GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
+        group.set_title('Transcription helper installed');
+        group.set_description(
+          'Choose a language pack in Languages and set a recording shortcut below.',
+        );
+        row.set_visible(false);
+      }
+    });
+    registerCleanup(() => window.disconnect(focusId));
   }
 
   // --- Hotkeys & Activation ---

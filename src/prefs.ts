@@ -44,7 +44,7 @@ export default class TranscriberPreferences extends ExtensionPreferences {
       return false;
     });
 
-    window.add(buildGeneralPage(settings, registerCleanup));
+    window.add(buildGeneralPage(window, settings, registerCleanup));
     window.add(buildLanguagesPage(settings, downloader, registerCleanup));
     window.add(buildPostProcessPage(settings, secretStore, postProcessor, registerCleanup));
     window.add(
