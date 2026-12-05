@@ -864,11 +864,12 @@ export function buildGeneralPage(
 
     const focusId = window.connect('notify::is-active', () => {
       if (window.is_active && GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
-        group.set_title('Transcription helper installed');
-        group.set_description(
-          'Choose a language pack in Languages and set a recording shortcut below.',
-        );
-        row.set_visible(false);
+        group.set_title('Transcription Helper');
+        group.set_description('');
+        row.set_title('Transcription helper installed');
+        row.set_subtitle('Choose a language pack in Languages and set a recording shortcut below.');
+        row.set_activatable_widget(null);
+        copy.set_visible(false);
       }
     });
     registerCleanup(() => window.disconnect(focusId));
