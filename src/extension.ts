@@ -2,6 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { START_CUE_DUCK_DELAY_MS } from './core/audioDucking.js';
 import type { ModelDownloader } from './core/downloader.js';
 import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
@@ -21,8 +22,10 @@ import type {
   SessionState,
 } from './core/types.js';
 import { WorkerClient } from './core/workerClient.js';
+import { AudioDucker } from './platform/audioDucker.js';
 import { HotkeyManager } from './platform/hotkeys.js';
 import { WaylandOutputSink } from './platform/output.js';
+import { ShellSoundPlayer } from './platform/soundPlayer.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import {
   cyclePromptPreset,
@@ -53,6 +56,8 @@ export default class TranscriberExtension extends Extension {
   private panelIndicator: PanelIndicatorInstance | null = null;
   private sessionController: SessionController | null = null;
   private hotkeyManager: HotkeyManager | null = null;
+  private audioDucker: AudioDucker | null = null;
+  private soundPlayer: ShellSoundPlayer | null = null;
 
   private settingsSignalIds: number[] = [];
   private controllerUnsubs: Array<() => void> = [];
@@ -71,6 +76,8 @@ export default class TranscriberExtension extends Extension {
     const helperPath = this.getHelperPath();
     this.workerClient = new WorkerClient({ helperPath });
     this.outputSink = new WaylandOutputSink({ settings });
+    this.audioDucker = new AudioDucker();
+    this.soundPlayer = new ShellSoundPlayer();
     this.pill = new FloatingPill({
       position: this.readPillPosition(),
       visualizerStyle: this.readPillVisualizerStyle(),
@@ -145,8 +152,8 @@ export default class TranscriberExtension extends Extension {
     });
 
     this.controllerUnsubs.push(
-      this.sessionController.onStateChange((state) => {
-        this.handleStateChange(state);
+      this.sessionController.onStateChange((state, previousState) => {
+        this.handleStateChange(state, previousState);
       }),
       this.sessionController.onLevels((bars) => {
         this.pill?.setLevels(bars);
@@ -200,6 +207,10 @@ export default class TranscriberExtension extends Extension {
     this.outputSink?.destroy();
     this.outputSink = null;
 
+    this.audioDucker?.destroy();
+    this.audioDucker = null;
+    this.soundPlayer = null;
+
     this.workerClient?.destroy();
     this.workerClient = null;
 
@@ -214,10 +225,48 @@ export default class TranscriberExtension extends Extension {
     return GLib.build_filenamev([this.path, 'bin', 'transcriber-helper']);
   }
 
-  private handleStateChange(state: SessionState): void {
+  private handleStateChange(state: SessionState, previousState: SessionState): void {
     this.hotkeyManager?.onSessionStateChanged(state);
     this.panelIndicator?.setState(state);
     this.pill?.setState(state);
+
+    const settings = this.settings;
+    if (!settings) {
+      return;
+    }
+
+    const soundCuesEnabled = settings.get_boolean('sound-cues-enabled');
+
+    if (state === 'RECORDING') {
+      let playedStartCue = false;
+      if (soundCuesEnabled) {
+        playedStartCue =
+          this.soundPlayer?.play(
+            settings.get_string('sound-cue-start'),
+            'Dictation recording started',
+          ) ?? false;
+      }
+      if (settings.get_boolean('audio-ducking-enabled')) {
+        const targetPercent = settings.get_int('audio-ducking-volume');
+        this.audioDucker?.duck(targetPercent, playedStartCue ? START_CUE_DUCK_DELAY_MS : 0);
+      }
+      return;
+    }
+
+    if (previousState === 'RECORDING') {
+      this.audioDucker?.restore();
+      if (state === 'TRANSCRIBING' && soundCuesEnabled) {
+        this.soundPlayer?.play(
+          settings.get_string('sound-cue-stop'),
+          'Dictation recording stopped',
+        );
+      }
+      return;
+    }
+
+    if (previousState === 'OUTPUTTING' && state === 'IDLE' && soundCuesEnabled) {
+      this.soundPlayer?.play(settings.get_string('sound-cue-complete'), 'Dictation completed');
+    }
   }
 
   private connectSettingsSignals(settings: Gio.Settings): void {
