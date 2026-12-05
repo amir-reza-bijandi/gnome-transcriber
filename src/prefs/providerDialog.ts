@@ -48,6 +48,7 @@ export interface ProviderDialogOptions {
   postProcessor: PostProcessor;
   modelCache: Map<string, ModelOption[]>;
   wrapCancellable: (gio: Gio.Cancellable) => PostProcessCancellable;
+  registerDialogCleanup?: (fn: () => void) => () => void;
   onSave: (result: ProviderDialogResult) => void;
 }
 
@@ -61,6 +62,7 @@ export function openProviderDialog(options: ProviderDialogOptions): void {
     postProcessor,
     modelCache,
     wrapCancellable,
+    registerDialogCleanup,
     onSave,
   } = options;
 
@@ -361,10 +363,17 @@ export function openProviderDialog(options: ProviderDialogOptions): void {
     dialog.close();
   });
 
-  dialog.connect('closed', () => {
+  const disposeDialog = (): void => {
     closed = true;
     testCancellable?.cancel();
     testCancellable = null;
+  };
+
+  const unregisterCleanup = registerDialogCleanup?.(disposeDialog);
+
+  dialog.connect('closed', () => {
+    disposeDialog();
+    unregisterCleanup?.();
   });
 
   dialog.present(anchor);

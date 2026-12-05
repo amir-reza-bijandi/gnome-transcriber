@@ -409,59 +409,65 @@ export function buildHistoryPage(
         retrySpinner.set_visible(true);
         retrySpinner.start();
 
-        void readActivePostProcessConfig(settings, secretStore)
-          .then(async (config) => {
+        void (async () => {
+          let config: Awaited<ReturnType<typeof readActivePostProcessConfig>> | null = null;
+          try {
+            config = await readActivePostProcessConfig(settings, secretStore);
             if (disposed || cancellable.is_cancelled()) {
               return;
             }
-            try {
-              const processed = await postProcessor.process(
-                entry.rawText,
-                config,
-                wrapGioPostProcessCancellable(cancellable),
-              );
-              if (disposed || cancellable.is_cancelled()) {
-                return;
-              }
-              historyStore.load();
-              historyStore.update(entry.id, {
-                processedText: processed,
-                status: 'ok',
-                provider: config.provider,
-                model: config.model,
-                ...(config.providerPresetName
-                  ? { providerPresetName: config.providerPresetName }
-                  : {}),
-                ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
-                thinkingLevel: config.thinkingLevel,
-                error: undefined,
-              });
-            } catch (err: unknown) {
-              if (disposed || cancellable.is_cancelled()) {
-                return;
-              }
-              historyStore.load();
-              historyStore.update(entry.id, {
-                status: 'postprocess_failed',
-                provider: config.provider,
-                model: config.model,
-                ...(config.providerPresetName
-                  ? { providerPresetName: config.providerPresetName }
-                  : {}),
-                ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
-                thinkingLevel: config.thinkingLevel,
-                error: err instanceof Error ? err.message : String(err),
-              });
+            const processed = await postProcessor.process(
+              entry.rawText,
+              config,
+              wrapGioPostProcessCancellable(cancellable),
+            );
+            if (disposed || cancellable.is_cancelled()) {
+              return;
             }
-          })
-          .finally(() => {
+            historyStore.load();
+            historyStore.update(entry.id, {
+              processedText: processed,
+              status: 'ok',
+              provider: config.provider,
+              model: config.model,
+              ...(config.providerPresetName
+                ? { providerPresetName: config.providerPresetName }
+                : {}),
+              ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              thinkingLevel: config.thinkingLevel,
+              error: undefined,
+            });
+          } catch (err: unknown) {
+            if (disposed || cancellable.is_cancelled()) {
+              return;
+            }
+            historyStore.load();
+            historyStore.update(entry.id, {
+              status: 'postprocess_failed',
+              ...(config
+                ? {
+                    provider: config.provider,
+                    model: config.model,
+                    ...(config.providerPresetName
+                      ? { providerPresetName: config.providerPresetName }
+                      : {}),
+                    ...(config.promptPresetName
+                      ? { promptPresetName: config.promptPresetName }
+                      : {}),
+                    thinkingLevel: config.thinkingLevel,
+                  }
+                : {}),
+              error: err instanceof Error ? err.message : String(err),
+            });
+          } finally {
             activeRetries.delete(cancellable);
             if (!disposed) {
               retrySpinner.stop();
               retrySpinner.set_visible(false);
               renderEntries(false);
             }
-          });
+          }
+        })();
       });
 
       actionsBox.append(retryBtn);

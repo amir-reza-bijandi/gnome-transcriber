@@ -153,6 +153,14 @@ export function buildPostProcessPage(
   const modelCache = new Map<string, ModelOption[]>();
   const providerTestStates = new Map<string, ProviderRowTestState>();
   const providerRowWidgets = new Map<string, ProviderRowWidgets>();
+  const activeDialogCleanups = new Set<() => void>();
+
+  const registerDialogCleanup = (fn: () => void): (() => void) => {
+    activeDialogCleanups.add(fn);
+    return () => {
+      activeDialogCleanups.delete(fn);
+    };
+  };
 
   const cancelAllProviderTests = (): void => {
     for (const state of providerTestStates.values()) {
@@ -164,6 +172,10 @@ export function buildPostProcessPage(
 
   registerCleanup(() => {
     disposed = true;
+    for (const cleanup of activeDialogCleanups) {
+      cleanup();
+    }
+    activeDialogCleanups.clear();
     cancelAllProviderTests();
   });
 
@@ -394,7 +406,11 @@ export function buildPostProcessPage(
             postProcessor,
             modelCache,
             wrapCancellable: wrapGioPostProcessCancellable,
+            registerDialogCleanup,
             onSave: (result) => {
+              if (disposed) {
+                return;
+              }
               const prevState = providerTestStates.get(preset.id);
               prevState?.cancellable?.cancel();
               providerTestStates.delete(preset.id);
@@ -533,7 +549,11 @@ export function buildPostProcessPage(
       postProcessor,
       modelCache,
       wrapCancellable: wrapGioPostProcessCancellable,
+      registerDialogCleanup,
       onSave: (result) => {
+        if (disposed) {
+          return;
+        }
         const { nextJson, created } = addProviderPreset(
           settings.get_string('postprocess-provider-presets-json'),
           result.name,
