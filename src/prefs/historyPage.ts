@@ -16,7 +16,8 @@ import type { SecretStore } from '../postprocess/secrets.js';
 import { readActivePostProcessConfig, wrapGioPostProcessCancellable } from './postProcessPage.js';
 
 const MAX_SNIPPET_LENGTH = 80;
-const MAX_TEXT_PANE_HEIGHT = 140;
+const MIN_TEXT_PANE_HEIGHT = 120;
+const MAX_TEXT_PANE_HEIGHT = 260;
 
 function copyToClipboard(text: string): void {
   const display = Gdk.Display.get_default();
@@ -80,6 +81,7 @@ function buildBoundedTextPane(title: string, text: string): Gtk.Box {
     hscrollbar_policy: Gtk.PolicyType.NEVER,
     vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
     propagate_natural_height: true,
+    min_content_height: MIN_TEXT_PANE_HEIGHT,
     max_content_height: MAX_TEXT_PANE_HEIGHT,
     hexpand: true,
     child: textLabel,
