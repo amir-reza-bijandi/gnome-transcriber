@@ -74,7 +74,6 @@ export class WaylandOutputSink implements OutputSink {
       this.pendingDelays.delete(pending);
       pending.resolve(false);
     }
-    this.virtualKeyboard?.run_dispose();
     this.virtualKeyboard = null;
   }
 
