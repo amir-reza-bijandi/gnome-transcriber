@@ -139,7 +139,7 @@ export function buildPostProcessPage(
 ): Adw.PreferencesPage {
   const page = new Adw.PreferencesPage({
     title: 'Post-Processing',
-    icon_name: 'star-new-symbolic',
+    icon_name: 'tools-check-spelling-symbolic',
   });
 
   let disposed = false;
