@@ -17,6 +17,7 @@ export interface PostProcessConfig {
   timeoutSec: number;
   providerPresetName?: string;
   promptPresetName?: string;
+  translatedTo?: string;
 }
 
 export interface HttpRequest {
