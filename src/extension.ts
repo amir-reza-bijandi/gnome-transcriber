@@ -327,7 +327,7 @@ export default class TranscriberExtension extends Extension {
     const nextEnabled = !this.settings.get_boolean('postprocess-enabled');
     this.settings.set_boolean('postprocess-enabled', nextEnabled);
     this.showOsd(
-      nextEnabled ? 'star-new-symbolic' : 'action-unavailable-symbolic',
+      nextEnabled ? 'document-edit-symbolic' : 'action-unavailable-symbolic',
       nextEnabled ? 'Refining: On' : 'Refining: Off',
     );
   }

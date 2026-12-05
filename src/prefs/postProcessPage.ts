@@ -175,8 +175,36 @@ export function buildPostProcessPage(
     cancelAllProviderTests();
   });
 
+  // --- Unavailable Warning Banner (top of page) ---
+  const unavailableGroup = new Adw.PreferencesGroup({
+    visible: false,
+  });
+  const unavailableRow = new Adw.ActionRow({
+    title: 'Post-Processing Unavailable',
+    activatable: false,
+  });
+  unavailableRow.add_prefix(
+    new Gtk.Image({
+      icon_name: 'dialog-warning-symbolic',
+      css_classes: ['warning'],
+      valign: Gtk.Align.CENTER,
+    }),
+  );
+  unavailableGroup.add(unavailableRow);
+  page.add(unavailableGroup);
+
   // --- Refining & Translation Switches Group ---
-  const enableGroup = new Adw.PreferencesGroup();
+  const enableGroup = new Adw.PreferencesGroup({
+    title: 'Post-Processing',
+  });
+  enableGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      [...SETTINGS_GROUPS.postprocessEnabled, ...SETTINGS_GROUPS.postprocessTranslation],
+      { tooltip: 'Reset post-processing options to defaults' },
+      registerCleanup,
+    ),
+  );
   const refineRow = new Adw.SwitchRow({
     title: 'Refining',
     subtitle: 'Clean up dictated text using the active prompt preset',
@@ -283,19 +311,6 @@ export function buildPostProcessPage(
     writeTranslateLang(customLangRow.get_text().trim());
   });
 
-  const unavailableRow = new Adw.ActionRow({
-    title: 'Post-Processing Unavailable',
-    activatable: false,
-    visible: false,
-  });
-  unavailableRow.add_prefix(
-    new Gtk.Image({
-      icon_name: 'dialog-warning-symbolic',
-      css_classes: ['warning'],
-      valign: Gtk.Align.CENTER,
-    }),
-  );
-  enableGroup.add(unavailableRow);
   page.add(enableGroup);
 
   const updateUnavailableBanner = (): void => {
@@ -306,10 +321,10 @@ export function buildPostProcessPage(
     const needsPrompt = refineEnabled && !hasPrompts;
 
     if (hasProviders && !needsPrompt) {
-      unavailableRow.set_visible(false);
+      unavailableGroup.set_visible(false);
       return;
     }
-    unavailableRow.set_visible(true);
+    unavailableGroup.set_visible(true);
     if (!hasProviders && needsPrompt) {
       unavailableRow.set_subtitle('Add an LLM provider and a prompt to use refining.');
     } else if (!hasProviders) {

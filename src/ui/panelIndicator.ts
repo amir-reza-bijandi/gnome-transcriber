@@ -152,7 +152,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _panelBox: St.BoxLayout;
   private readonly _idleBox: St.BoxLayout;
   private readonly _icon: St.Icon;
-  private readonly _badgeSeparator: St.Widget;
+  private readonly _badgeSeparator: St.Bin;
   private readonly _refineBadge: St.Icon;
   private readonly _translateBadge: St.Icon;
   private readonly _spinner: Animation.Spinner;
@@ -217,7 +217,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     });
     this._idleBox.add_child(this._icon);
 
-    this._badgeSeparator = new St.Widget({
+    this._badgeSeparator = new St.Bin({
       style_class: 'transcriber-panel-separator',
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,
@@ -225,7 +225,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._idleBox.add_child(this._badgeSeparator);
 
     this._refineBadge = new St.Icon({
-      icon_name: 'star-new-symbolic',
+      icon_name: 'document-edit-symbolic',
       style_class: 'system-status-icon transcriber-panel-badge',
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,

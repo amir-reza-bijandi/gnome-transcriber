@@ -86,19 +86,17 @@
 }
 
 .transcriber-panel-idle-box {
-  spacing: 5px;
+  spacing: 6px;
 }
 
 .transcriber-panel-separator {
   width: 1px;
-  height: 12px;
-  background-color: currentColor;
-  opacity: 0.28;
-  margin: 0 1px;
+  height: 14px;
+  background-color: rgba(255, 255, 255, 0.35);
+  margin: 0 2px;
 }
 
 .panel-button .transcriber-panel-badge {
-  icon-size: 13px;
   padding: 0;
 }
 
