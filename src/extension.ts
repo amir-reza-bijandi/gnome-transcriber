@@ -221,7 +221,10 @@ export default class TranscriberExtension extends Extension {
   }
 
   private getHelperPath(): string {
-    return GLib.build_filenamev([this.path, 'bin', 'transcriber-helper']);
+    return (
+      GLib.find_program_in_path('transcriber-helper') ??
+      GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'transcriber-helper'])
+    );
   }
 
   private handleStateChange(state: SessionState, previousState: SessionState): void {

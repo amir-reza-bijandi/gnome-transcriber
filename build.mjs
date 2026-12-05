@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 
@@ -37,13 +38,12 @@ if (existsSync('stylesheet.css')) {
   copyFileSync('stylesheet.css', join(OUT_DIR, 'stylesheet.css'));
 }
 
-const compiledSchema = join('schemas', 'gschemas.compiled');
-if (existsSync(compiledSchema)) {
-  const outSchemasDir = join(OUT_DIR, 'schemas');
-  mkdirSync(outSchemasDir, { recursive: true });
-  copyFileSync(
-    join('schemas', 'org.gnome.shell.extensions.transcriber.gschema.xml'),
-    join(outSchemasDir, 'org.gnome.shell.extensions.transcriber.gschema.xml'),
-  );
-  copyFileSync(compiledSchema, join(outSchemasDir, 'gschemas.compiled'));
-}
+const schemaName = 'org.gnome.shell.extensions.transcriber.gschema.xml';
+const outSchemasDir = join(OUT_DIR, 'schemas');
+mkdirSync(outSchemasDir, { recursive: true });
+copyFileSync(join('schemas', schemaName), join(outSchemasDir, schemaName));
+
+execFileSync('glib-compile-schemas', [outSchemasDir]);
+
+// Older local builds staged the native helper inside the extension.
+rmSync(join(OUT_DIR, 'bin', 'transcriber-helper'), { force: true });

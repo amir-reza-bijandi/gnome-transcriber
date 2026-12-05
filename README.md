@@ -30,6 +30,8 @@ pnpm install
 pnpm run install-ext
 ```
 
+The installer places the native helper in `~/.local/bin/transcriber-helper`, separately from the extension. For an extension installed through GNOME Extensions, build and install the helper from this checkout with `cargo install --path helper --root ~/.local`.
+
 Then enable the extension:
 
 ```bash

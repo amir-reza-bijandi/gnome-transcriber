@@ -18,7 +18,7 @@ if [[ -d $models ]]; then
   ln -s "$models" "$session_dir/data/transcriber/models"
 fi
 
-XDG_CONFIG_HOME="$session_dir/config" XDG_DATA_HOME="$session_dir/data" \
+PATH="$root/helper/target/release:$PATH" XDG_CONFIG_HOME="$session_dir/config" XDG_DATA_HOME="$session_dir/data" \
   dbus-run-session -- bash -eu -c '
     gsettings set org.gnome.desktop.interface color-scheme prefer-dark
     gsettings set org.gnome.shell enabled-extensions "$1"

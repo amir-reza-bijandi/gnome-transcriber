@@ -14,7 +14,7 @@ usage() {
 Usage: scripts/install.sh [--link | --stage-only | --help]
 
 Builds the TypeScript GNOME Shell extension and Rust helper binary, compiles
-GSettings schemas, stages the complete bundle into dist/transcriber@arb/, and
+GSettings schemas, installs the helper in ~/.local/bin (except with --stage-only), stages the extension into dist/transcriber@arb/, and
 installs it into ${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/transcriber@arb.
 
 Options:
@@ -46,36 +46,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-echo "==> Compiling GSettings schemas..."
-glib-compile-schemas "${ROOT_DIR}/schemas/"
-
 echo "==> Building TypeScript extension bundle..."
 pnpm --dir "${ROOT_DIR}" run build
 
 echo "==> Building Rust helper (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/helper/Cargo.toml"
 
-echo "==> Staging bundle into ${DIST_DIR}..."
-install -Dm755 \
-  "${ROOT_DIR}/helper/target/release/transcriber-helper" \
-  "${DIST_DIR}/bin/transcriber-helper"
-install -Dm644 \
-  "${ROOT_DIR}/metadata.json" \
-  "${DIST_DIR}/metadata.json"
-install -Dm644 \
-  "${ROOT_DIR}/stylesheet.css" \
-  "${DIST_DIR}/stylesheet.css"
-install -Dm644 \
-  "${ROOT_DIR}/schemas/org.gnome.shell.extensions.transcriber.gschema.xml" \
-  "${DIST_DIR}/schemas/org.gnome.shell.extensions.transcriber.gschema.xml"
-install -Dm644 \
-  "${ROOT_DIR}/schemas/gschemas.compiled" \
-  "${DIST_DIR}/schemas/gschemas.compiled"
-
 if [[ "${MODE}" == "stage-only" ]]; then
   echo "==> Staged complete extension bundle at ${DIST_DIR}"
   exit 0
 fi
+
+install -Dm755 "${ROOT_DIR}/helper/target/release/transcriber-helper" "${HOME}/.local/bin/transcriber-helper"
 
 echo "==> Installing to ${TARGET_DIR} (mode: ${MODE})..."
 mkdir -p "${TARGET_BASE}"
