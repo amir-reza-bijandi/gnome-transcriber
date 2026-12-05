@@ -36,7 +36,7 @@ export const TINYLID_META: ModelFileMeta = {
 export const MODEL_CATALOG: readonly LanguagePackMeta[] = [
   {
     id: 'en-fa',
-    name: 'English + Persian (Farsi)',
+    name: 'English + Persian',
     languages: ['en', 'fa'],
     filename: 'en-fa.tzf',
     archiveFilename: 'en-fa.tzf.gz',
