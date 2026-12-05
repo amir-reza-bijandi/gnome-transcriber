@@ -1,5 +1,4 @@
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
@@ -132,8 +131,6 @@ export class FloatingPill {
   private repaintId: number | null = null;
   private monitorsChangedId: number | null = null;
   private closeClickedId: number | null = null;
-  private interfaceSettings: Gio.Settings | null = null;
-  private colorSchemeChangedId: number | null = null;
   private destroyed = false;
 
   constructor(options: FloatingPillOptions = {}) {
@@ -310,18 +307,6 @@ export class FloatingPill {
         this.reposition();
       }
     });
-
-    try {
-      this.interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
-      this.syncColorScheme();
-      this.colorSchemeChangedId = this.interfaceSettings.connect('changed::color-scheme', () => {
-        if (!this.destroyed) {
-          this.syncColorScheme();
-        }
-      });
-    } catch {
-      this.interfaceSettings = null;
-    }
   }
 
   setState(state: SessionState, message?: string): void {
@@ -469,12 +454,6 @@ export class FloatingPill {
       Main.layoutManager.disconnect(this.monitorsChangedId);
       this.monitorsChangedId = null;
     }
-
-    if (this.interfaceSettings && this.colorSchemeChangedId !== null) {
-      this.interfaceSettings.disconnect(this.colorSchemeChangedId);
-      this.colorSchemeChangedId = null;
-    }
-    this.interfaceSettings = null;
 
     const parent = this.container.get_parent();
     if (parent) {
@@ -840,19 +819,6 @@ export class FloatingPill {
     const nextLabel = this.statusLabels[this.activeStatusIndex];
     nextLabel.text = text;
     this.transitionSlotActor('content', nextLabel, animate);
-  }
-
-  private syncColorScheme(): void {
-    const scheme = this.interfaceSettings?.get_string('color-scheme') ?? 'prefer-dark';
-    const isLight = scheme !== 'prefer-dark';
-    if (isLight) {
-      this.container.add_style_class_name('transcriber-light');
-    } else {
-      this.container.remove_style_class_name('transcriber-light');
-    }
-    if (this.container.visible && this.state === 'RECORDING') {
-      this.visualizerArea.queue_repaint();
-    }
   }
 
   private clearStateClasses(): void {
