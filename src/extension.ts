@@ -2,6 +2,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
+import { getSetupStep } from './core/setup.js';
 import type { ModelDownloader } from './core/downloader.js';
 import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
@@ -58,6 +60,9 @@ export default class TranscriberExtension extends Extension {
   private hotkeyManager: HotkeyManager | null = null;
   private audioDucker: AudioDucker | null = null;
   private soundPlayer: ShellSoundPlayer | null = null;
+
+  private setupNotice: MessageTray.Notification | null = null;
+  private setupTimer = 0;
 
   private settingsSignalIds: number[] = [];
   private controllerUnsubs: Array<() => void> = [];
@@ -176,9 +181,53 @@ export default class TranscriberExtension extends Extension {
     this.syncPanelIndicator();
     this.connectSettingsSignals(settings);
     this.sendLoadModels();
+    this.refreshSetup(true);
+  }
+
+  private refreshSetup(notify = false): void {
+    if (!this.settings || !this.downloader) return;
+    const step = getSetupStep(this.settings, this.downloader);
+    this.panelIndicator?.setSetupRequired(Boolean(step));
+    if (!step) {
+      this.setupNotice?.destroy();
+      if (this.setupTimer) {
+        GLib.Source.remove(this.setupTimer);
+        this.setupTimer = 0;
+        if (this.sessionController?.getState() === 'IDLE') this.sendLoadModels();
+      }
+      return;
+    }
+    if (this.setupNotice) {
+      if (this.setupNotice.body !== step.message) this.setupNotice.body = step.message;
+    } else if (notify) {
+      const source = MessageTray.getSystemSource();
+      const notice = new MessageTray.Notification({
+        source,
+        title: 'Finish setting up Transcriber',
+        body: step.message,
+      });
+      notice.addAction('Open Preferences', () => this.openPreferences());
+      notice.connect('activated', () => this.openPreferences());
+      notice.connect('destroy', () => {
+        this.setupNotice = null;
+      });
+      this.setupNotice = notice;
+      source.addNotification(notice);
+    }
+    if (!this.setupTimer) {
+      this.setupTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+        this.refreshSetup();
+        return this.setupTimer ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+      });
+    }
   }
 
   override disable(): void {
+    if (this.setupTimer) {
+      GLib.Source.remove(this.setupTimer);
+      this.setupTimer = 0;
+    }
+    this.setupNotice?.destroy();
     if (this.settings) {
       for (const id of this.settingsSignalIds) {
         this.settings.disconnect(id);
@@ -280,6 +329,7 @@ export default class TranscriberExtension extends Extension {
       }),
       settings.connect('changed::panel-indicator-enabled', () => {
         this.syncPanelIndicator();
+        this.refreshSetup();
       }),
       settings.connect('changed::panel-indicator-box', () => {
         this.repositionPanelIndicator();
@@ -287,11 +337,14 @@ export default class TranscriberExtension extends Extension {
       settings.connect('changed::panel-indicator-offset', () => {
         this.repositionPanelIndicator();
       }),
+      settings.connect('changed::record-hotkey', () => this.refreshSetup()),
       settings.connect('changed::active-language-pack', () => {
         this.sendLoadModels();
+        this.refreshSetup();
       }),
       settings.connect('changed::language-mode', () => {
         this.sendLoadModels();
+        this.refreshSetup();
       }),
       settings.connect('changed::history-max-entries', () => {
         this.historyStore = createGjsHistoryStore({
@@ -322,6 +375,7 @@ export default class TranscriberExtension extends Extension {
         onOpenPreferences: () => {
           this.openPreferences();
         },
+        onMenuOpened: () => this.refreshSetup(),
         getRecentHistory: () => this.getRecentHistory(),
         onCopyHistoryEntry: () => {
           this.showOsd('edit-copy-symbolic', 'Copied to clipboard');
@@ -345,6 +399,7 @@ export default class TranscriberExtension extends Extension {
       this.panelIndicator = null;
     }
     this.syncPanelIndicator();
+    this.refreshSetup();
   }
 
   private showOsd(iconName: string, label: string): void {
@@ -426,10 +481,7 @@ export default class TranscriberExtension extends Extension {
   private startRecording(): void {
     if (!this.workerClient?.isRunning()) {
       if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
-        Main.notify(
-          'Transcriber',
-          'Open Preferences → General to install the transcription helper.',
-        );
+        this.refreshSetup(true);
         return;
       }
       this.sendLoadModels();

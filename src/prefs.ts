@@ -2,6 +2,7 @@ import type Adw from 'gi://Adw?version=1';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import { createGjsModelDownloader } from './core/gjsDownloaderAdapter.js';
 import { createGjsHistoryStore } from './core/gjsHistoryAdapter.js';
+import { getSetupStep } from './core/setup.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import { PostProcessor } from './postprocess/index.js';
 import { SecretStore } from './postprocess/secrets.js';
@@ -45,10 +46,14 @@ export default class TranscriberPreferences extends ExtensionPreferences {
     });
 
     window.add(buildGeneralPage(window, settings, registerCleanup));
-    window.add(buildLanguagesPage(settings, downloader, registerCleanup));
+    const languages = buildLanguagesPage(settings, downloader, registerCleanup);
+    window.add(languages);
     window.add(buildPostProcessPage(settings, secretStore, postProcessor, registerCleanup));
     window.add(
       buildHistoryPage(settings, historyStore, secretStore, postProcessor, registerCleanup),
     );
+    if (getSetupStep(settings, downloader)?.page === 'Languages') {
+      window.set_visible_page(languages);
+    }
   }
 }

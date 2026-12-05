@@ -19,6 +19,7 @@ export interface PanelIndicatorOptions {
   onStopRecording: () => void;
   onCancel?: () => void;
   onOpenPreferences: () => void;
+  onMenuOpened: () => void;
   getRecentHistory?: () => readonly HistoryEntry[];
   onCopyHistoryEntry?: (entry: HistoryEntry) => void;
 }
@@ -126,6 +127,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _panelBox: St.BoxLayout;
   private readonly _idleBox: St.BoxLayout;
   private readonly _icon: St.Icon;
+  private readonly _setupBadge: St.Icon;
   private readonly _badgeSeparator: St.Bin;
   private readonly _refineBadge: St.Icon;
   private readonly _translateBadge: St.Icon;
@@ -184,6 +186,14 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._idleBox.add_child(this._icon);
+
+    this._setupBadge = new St.Icon({
+      icon_name: 'dialog-warning-symbolic',
+      style_class: 'system-status-icon transcriber-panel-badge',
+      accessible_name: 'Setup required',
+      visible: false,
+    });
+    this._idleBox.add_child(this._setupBadge);
 
     this._badgeSeparator = new St.Bin({
       style_class: 'transcriber-panel-separator',
@@ -310,6 +320,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
       this._menuOpenSignalId = this.menu.connect('open-state-changed', (_menu, isOpen) => {
         if (isOpen && !this._destroyed) {
+          options.onMenuOpened();
           this._refreshDynamicSections();
         }
       });
@@ -404,6 +415,12 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
     this._syncShortcutHint();
     this._syncPostProcessIndicator();
+  }
+
+  setSetupRequired(required: boolean): void {
+    this._setupBadge.visible = required;
+    this.accessible_name = required ? 'Transcriber, setup required' : 'Transcriber';
+    this._prefsItem.label.text = required ? 'Finish Setup…' : 'Preferences…';
   }
 
   setHistory(entries: readonly HistoryEntry[]): void {

@@ -876,6 +876,16 @@ export function buildGeneralPage(
     registerCleanup(() => window.disconnect(focusId));
   }
 
+  if (!GLib.find_program_in_path('pw-record') && !GLib.find_program_in_path('parec')) {
+    page.add(
+      new Adw.PreferencesGroup({
+        title: 'Install an audio recording tool',
+        description:
+          'Use your distribution’s package manager to install PipeWire tools (pw-record) or PulseAudio utilities (parec).',
+      }),
+    );
+  }
+
   // --- Hotkeys & Activation ---
   const shortcutsGroup = new Adw.PreferencesGroup({
     title: 'Shortcuts &amp; Activation',

@@ -266,6 +266,8 @@ export function buildLanguagesPage(
   // --- tinyasr 12-Pack Catalog Group ---
   const packsGroup = new Adw.PreferencesGroup({
     title: 'Language Packs',
+    description:
+      'Download a pack for the language you speak. In pinned mode, select the installed pack you want to use.',
   });
 
   let firstRadio: Gtk.CheckButton | null = null;
@@ -386,7 +388,7 @@ export function buildLanguagesPage(
       const downloading = packCancellable !== null;
       const statusText = downloading ? 'Downloading…' : installed ? 'Installed' : 'Not installed';
       row.set_subtitle(`${langCodes} • ${formatMiB(pack.approxSizeBytes)} • ${statusText}`);
-      downloadBtn.set_visible(!installed && !downloading);
+      downloadBtn.set_visible((!installed || !downloader.isVadInstalled()) && !downloading);
       cancelBtn.set_visible(downloading);
       deleteBtn.set_visible(installed && !downloading);
       progressRow.set_visible(downloading);
