@@ -88,5 +88,20 @@ describe('historyPresentation', () => {
     expect(
       formatHistoryProviderMeta(makeEntry({ provider: 'anthropic', model: 'claude-3-5-haiku' })),
     ).toBe('Anthropic (claude-3-5-haiku)');
+
+    expect(
+      formatHistoryProviderMeta(
+        makeEntry({
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          providerPresetName: 'OpenRouter',
+          translatedTo: 'English',
+        }),
+      ),
+    ).toBe('OpenRouter (gpt-4o-mini) · Translated → English');
+
+    expect(formatHistoryProviderMeta(makeEntry({ translatedTo: 'French' }))).toBe(
+      'Translated → French',
+    );
   });
 });

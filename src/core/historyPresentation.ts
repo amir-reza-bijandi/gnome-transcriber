@@ -45,15 +45,20 @@ export function formatHistoryProviderMeta(entry: HistoryEntry): string | null {
   const providerLabel =
     entry.providerPresetName?.trim() || (entry.provider ? PROVIDER_LABELS[entry.provider] : '');
   const model = entry.model?.trim() || '';
+  const translatedTo = entry.translatedTo?.trim() || '';
 
+  const parts: string[] = [];
   if (providerLabel.length > 0 && model.length > 0) {
-    return `${providerLabel} (${model})`;
+    parts.push(`${providerLabel} (${model})`);
+  } else if (providerLabel.length > 0) {
+    parts.push(providerLabel);
+  } else if (model.length > 0) {
+    parts.push(model);
   }
-  if (providerLabel.length > 0) {
-    return providerLabel;
+
+  if (translatedTo.length > 0) {
+    parts.push(`Translated → ${translatedTo}`);
   }
-  if (model.length > 0) {
-    return model;
-  }
-  return null;
+
+  return parts.length > 0 ? parts.join(' · ') : null;
 }

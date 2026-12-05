@@ -52,6 +52,7 @@ export interface HistoryEntry {
   model?: string;
   providerPresetName?: string;
   promptPresetName?: string;
+  translatedTo?: string;
   thinkingLevel?: ThinkingLevel;
   error?: string;
 }

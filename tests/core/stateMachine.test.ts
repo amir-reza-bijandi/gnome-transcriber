@@ -567,4 +567,38 @@ describe('SessionController', () => {
       promptPresetName: 'Clean Dictation',
     });
   });
+
+  it('persists translatedTo metadata on history entries when translation is configured', async () => {
+    const h = createHarness({
+      settings: { postProcessEnabled: true },
+      postProcessConfig: {
+        provider: 'openai',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-test',
+        model: 'openai/gpt-4o-mini',
+        thinkingLevel: 'off',
+        systemPrompt: 'Translate to English.',
+        timeoutSec: 30,
+        providerPresetName: 'OpenRouter',
+        translatedTo: 'English',
+      },
+    });
+
+    h.controller.startRecording();
+    h.controller.stopRecording();
+    h.worker.emitEvent({
+      type: 'transcription',
+      text: 'سلام دنیا',
+      pack: 'en-fa',
+      detected_language: 'fa',
+      duration_ms: 900,
+    });
+    await flushMicrotasks();
+
+    const entry = h.history.search('')[0]!;
+    expect(entry).toMatchObject({
+      status: 'ok',
+      translatedTo: 'English',
+    });
+  });
 });

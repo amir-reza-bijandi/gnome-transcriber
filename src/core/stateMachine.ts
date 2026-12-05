@@ -319,6 +319,7 @@ export class SessionController {
         model: config.model,
         ...(config.providerPresetName ? { providerPresetName: config.providerPresetName } : {}),
         ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+        ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
         thinkingLevel: config.thinkingLevel,
         error: undefined,
       });
@@ -335,6 +336,7 @@ export class SessionController {
                 ? { providerPresetName: config.providerPresetName }
                 : {}),
               ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
               thinkingLevel: config.thinkingLevel,
             }
           : {}),
@@ -488,6 +490,7 @@ export class SessionController {
         model: config.model,
         ...(config.providerPresetName ? { providerPresetName: config.providerPresetName } : {}),
         ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+        ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
         thinkingLevel: config.thinkingLevel,
       });
 
@@ -519,6 +522,7 @@ export class SessionController {
                 ? { providerPresetName: config.providerPresetName }
                 : {}),
               ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
               thinkingLevel: config.thinkingLevel,
             }
           : {}),
