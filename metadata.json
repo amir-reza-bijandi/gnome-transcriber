@@ -3,5 +3,6 @@
   "name": "Transcriber",
   "description": "On-device speech-to-text for GNOME Shell powered by tinyasr and tinylid with LLM post-processing.",
   "shell-version": ["50"],
-  "settings-schema": "org.gnome.shell.extensions.transcriber"
+  "settings-schema": "org.gnome.shell.extensions.transcriber",
+  "url": "https://github.com/amir-reza-bijandi/gnome-transcriber"
 }

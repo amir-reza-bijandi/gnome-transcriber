@@ -3,7 +3,15 @@
   "version": "0.1.0",
   "description": "On-device speech-to-text for GNOME Shell powered by tinyasr and tinylid with LLM post-processing.",
   "license": "GPL-3.0-or-later",
-  "author": "arb",
+  "author": "Amir Reza Bijandi",
+  "homepage": "https://github.com/amir-reza-bijandi/gnome-transcriber#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amir-reza-bijandi/gnome-transcriber.git"
+  },
+  "bugs": {
+    "url": "https://github.com/amir-reza-bijandi/gnome-transcriber/issues"
+  },
   "type": "module",
   "private": true,
   "scripts": {

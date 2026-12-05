@@ -3,6 +3,7 @@ name = "transcriber-helper"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/amir-reza-bijandi/gnome-transcriber"
 
 [dependencies]
 flate2 = "1"

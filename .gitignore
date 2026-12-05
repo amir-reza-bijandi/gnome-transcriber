@@ -5,3 +5,4 @@ schemas/gschemas.compiled
 .DS_Store
 *.part
 .superpowers/
+docs/superpowers/
