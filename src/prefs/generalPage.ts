@@ -681,13 +681,14 @@ function createDuckingVolumeRow(
 
 function createAudioFileFilter(): Gtk.FileFilter {
   const filter = new Gtk.FileFilter();
-  filter.set_name('Audio files');
-  filter.add_mime_type('audio/*');
+  filter.set_name('Ogg & WAV audio (*.ogg, *.oga, *.wav)');
+  filter.add_mime_type('audio/ogg');
+  filter.add_mime_type('audio/x-vorbis+ogg');
+  filter.add_mime_type('audio/wav');
+  filter.add_mime_type('audio/x-wav');
   filter.add_pattern('*.ogg');
   filter.add_pattern('*.oga');
   filter.add_pattern('*.wav');
-  filter.add_pattern('*.mp3');
-  filter.add_pattern('*.flac');
   return filter;
 }
 
@@ -707,6 +708,7 @@ function createSoundCueRow(
   const row = new Adw.ComboRow({
     title,
     model: Gtk.StringList.new(options.map((opt) => opt.label)),
+    use_markup: false,
   });
 
   const chooseFileBtn = new Gtk.Button({

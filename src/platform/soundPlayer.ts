@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import { resolveSoundCue } from '../core/soundCues.js';
+import { isSupportedCustomSoundFile, resolveSoundCue } from '../core/soundCues.js';
 
 interface MetaSoundPlayerLike {
   play_from_theme?(name: string, description: string, cancellable: Gio.Cancellable | null): void;
@@ -31,6 +31,10 @@ export class ShellSoundPlayer {
       }
 
       if (typeof player.play_from_file !== 'function') {
+        return false;
+      }
+      if (!isSupportedCustomSoundFile(cue.path)) {
+        console.warn(`[transcriber] Unsupported sound cue format (expected OGG/WAV): ${cue.path}`);
         return false;
       }
       const file = Gio.File.new_for_path(cue.path);

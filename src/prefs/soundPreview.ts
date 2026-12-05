@@ -32,8 +32,10 @@ export class SoundPreviewPlayer {
       return;
     }
 
-    if (!this.spawnCommand(['pw-play', cue.path])) {
-      this.spawnCommand(['paplay', cue.path]);
+    if (!this.spawnCommand(['canberra-gtk-play', '-f', cue.path])) {
+      if (!this.spawnCommand(['pw-play', cue.path])) {
+        this.spawnCommand(['paplay', cue.path]);
+      }
     }
   }
 

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   CUSTOM_SOUND_OPTION_ID,
   SOUND_CUE_PRESETS,
+  SUPPORTED_CUSTOM_SOUND_EXTENSIONS,
   getSoundCueDisplayLabel,
   isCustomSoundPath,
+  isSupportedCustomSoundFile,
   resolveSoundCue,
 } from '../../src/core/soundCues.js';
 
@@ -82,5 +84,15 @@ describe('soundCues', () => {
     });
     expect(isCustomSoundPath('custom-theme-sound')).toBe(false);
     expect(getSoundCueDisplayLabel('custom-theme-sound')).toBe('custom-theme-sound');
+  });
+
+  it('accepts only libcanberra-compatible OGG/OGA/WAV custom sound files', () => {
+    expect(SUPPORTED_CUSTOM_SOUND_EXTENSIONS).toEqual(['.ogg', '.oga', '.wav']);
+    expect(isSupportedCustomSoundFile('/home/user/Pop & Click.ogg')).toBe(true);
+    expect(isSupportedCustomSoundFile('/home/user/chime.OGA')).toBe(true);
+    expect(isSupportedCustomSoundFile('/home/user/ding.wav')).toBe(true);
+    expect(isSupportedCustomSoundFile('/home/user/song.mp3')).toBe(false);
+    expect(isSupportedCustomSoundFile('/home/user/lossless.flac')).toBe(false);
+    expect(isSupportedCustomSoundFile('/home/user/noext')).toBe(false);
   });
 });

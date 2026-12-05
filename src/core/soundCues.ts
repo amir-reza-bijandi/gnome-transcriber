@@ -15,6 +15,12 @@ export type ResolvedSoundCue =
   { kind: 'none' } | { kind: 'theme'; themeId: string } | { kind: 'file'; path: string };
 
 export const CUSTOM_SOUND_OPTION_ID = '__custom__';
+export const SUPPORTED_CUSTOM_SOUND_EXTENSIONS: readonly string[] = ['.ogg', '.oga', '.wav'];
+
+export function isSupportedCustomSoundFile(filePath: string): boolean {
+  const lower = filePath.trim().toLowerCase();
+  return SUPPORTED_CUSTOM_SOUND_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
 
 export const SOUND_CUE_PRESETS: readonly SoundCuePreset[] = [
   { id: '', label: 'None', kind: 'none' },
