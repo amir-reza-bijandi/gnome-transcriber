@@ -37,7 +37,7 @@
         <choice value="toggle"/>
         <choice value="hold"/>
       </choices>
-      <default>'toggle'</default>
+      <default>'hold'</default>
       <summary>Hotkey activation mode</summary>
       <description>Whether the record hotkey toggles recording or acts as push-to-talk while held.</description>
     </key>
@@ -118,7 +118,7 @@
 
     <key name="live-preview-max-lines" type="i">
       <range min="1" max="6"/>
-      <default>3</default>
+      <default>4</default>
       <summary>Maximum lines in live preview</summary>
       <description>Maximum number of wrapped lines shown in the live preview box below the pill.</description>
     </key>
@@ -142,7 +142,7 @@
 
     <key name="panel-indicator-offset" type="i">
       <range min="0" max="30"/>
-      <default>1</default>
+      <default>0</default>
       <summary>Top panel position offset</summary>
       <description>Order index within the selected top bar section (0 = leftmost).</description>
     </key>

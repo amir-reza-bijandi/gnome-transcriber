@@ -32,8 +32,8 @@ interface ChoiceOption<T extends string> {
 }
 
 const ACTIVATION_MODES: readonly ChoiceOption<ActivationMode>[] = [
-  { value: 'toggle', label: 'Toggle (press to start / stop)' },
-  { value: 'hold', label: 'Push-to-Talk (hold to record)' },
+  { value: 'toggle', label: 'Toggle' },
+  { value: 'hold', label: 'Push-to-Talk' },
 ];
 
 const OUTPUT_MODES: readonly ChoiceOption<OutputMode>[] = [
@@ -625,7 +625,7 @@ export function buildGeneralPage(
       settings,
       'toggle-postprocess-hotkey',
       'Toggle Post-Processing',
-      'Turns LLM post-processing on or off',
+      undefined,
       registerCleanup,
     ),
   );

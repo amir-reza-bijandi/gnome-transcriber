@@ -293,9 +293,8 @@ export function buildLanguagesPage(
   };
 
   const buildPackRow = (pack: LanguagePackMeta): Adw.ExpanderRow => {
-    const title = pack.recommended ? `${pack.name} (Recommended)` : pack.name;
     const row = new Adw.ExpanderRow({
-      title,
+      title: pack.name,
     });
 
     const radio = new Gtk.CheckButton({

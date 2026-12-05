@@ -48,7 +48,6 @@ describe('MODEL_CATALOG', () => {
     const enFa = getLanguagePackById('en-fa');
     expect(enFa).toBeDefined();
     expect(enFa?.languages).toEqual(['en', 'fa']);
-    expect(enFa?.recommended).toBe(true);
   });
 
   it('pins silero_vad.onnx.gz and tinylid.bin.gz to the verified commit', () => {

@@ -185,7 +185,7 @@ export class HotkeyManager {
 
   private getActivationMode(): ActivationMode {
     const raw = this.settings.get_string('activation-mode');
-    return raw === 'hold' ? 'hold' : 'toggle';
+    return raw === 'toggle' ? 'toggle' : 'hold';
   }
 
   private getMaxRecordingMs(): number {

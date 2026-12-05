@@ -43,7 +43,6 @@ export const MODEL_CATALOG: readonly LanguagePackMeta[] = [
     url: modelUrl('en-fa.tzf.gz'),
     approxSizeBytes: Math.round(28.7 * MiB),
     priority: 3,
-    recommended: true,
   },
   {
     id: 'en-ru-uk',

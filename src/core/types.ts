@@ -69,7 +69,6 @@ export interface LanguagePackMeta extends ModelFileMeta {
   readonly name: string;
   readonly languages: readonly string[];
   readonly priority: number;
-  readonly recommended?: boolean;
 }
 
 export type DownloadStage = 'downloading' | 'decompressing' | 'verifying';
