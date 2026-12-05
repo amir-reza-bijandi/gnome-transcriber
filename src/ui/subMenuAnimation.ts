@@ -117,13 +117,21 @@ export function installSnappedSubMenuAnimation(item: PopupMenu.PopupSubMenuMenuI
     } else {
       actor.remove_style_pseudo_class('scrolled');
     }
-    const shouldAnimate = Boolean(animate) && !needsScrollbar;
-
     const [, naturalHeight] = actor.get_preferred_height(-1);
-    animateHeight(from, naturalHeight, shouldAnimate, () => {
+    let targetHeight = naturalHeight;
+    if (needsScrollbar && animate) {
+      // Animate the viewport up to the space available in the popup. Keep the
+      // scrollbar policy in place so its width is reserved from the first frame.
+      const popup = subMenu._getTopMenu().actor as St.Widget;
+      const maxHeight = popup.get_theme_node().get_max_height();
+      actor.set_height(0);
+      const [, collapsedHeight] = popup.get_preferred_height(-1);
+      targetHeight = Math.min(naturalHeight, Math.max(0, maxHeight - collapsedHeight));
+    }
+    animateHeight(from, targetHeight, Boolean(animate), () => {
       actor.set_height(-1);
     });
-    rotateArrow(actor.text_direction === Clutter.TextDirection.RTL ? -90 : 90, shouldAnimate);
+    rotateArrow(actor.text_direction === Clutter.TextDirection.RTL ? -90 : 90, Boolean(animate));
   };
 
   subMenu.close = (animate?: number): void => {
@@ -138,12 +146,11 @@ export function installSnappedSubMenuAnimation(item: PopupMenu.PopupSubMenuMenuI
       return;
     }
 
-    const shouldAnimate = Boolean(animate) && actor.vscrollbar_policy === St.PolicyType.NEVER;
-    animateHeight(actor.get_height(), 0, shouldAnimate, () => {
+    animateHeight(actor.get_height(), 0, Boolean(animate), () => {
       actor.hide();
       actor.set_height(-1);
     });
-    rotateArrow(0, shouldAnimate);
+    rotateArrow(0, Boolean(animate));
   };
 
   actor.connect('destroy', () => {
