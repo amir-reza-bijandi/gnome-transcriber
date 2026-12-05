@@ -9,8 +9,16 @@ import type {
   PillPosition,
   PillVisualizerStyle,
 } from '../core/types.js';
+import { clampDuckVolumePercent } from '../core/audioDucking.js';
 import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import {
+  CUSTOM_SOUND_OPTION_ID,
+  SOUND_CUE_PRESETS,
+  getSoundCueDisplayLabel,
+  isCustomSoundPath,
+} from '../core/soundCues.js';
 import { createGroupResetButton, createResetAllGroup } from './resetHelpers.js';
+import { SoundPreviewPlayer } from './soundPreview.js';
 import {
   MAX_VISUALIZER_SENSITIVITY,
   MIN_VISUALIZER_SENSITIVITY,
@@ -597,6 +605,226 @@ function createVisualizerPreviewRow(
   return row;
 }
 
+function createDuckingVolumeRow(
+  settings: Gio.Settings,
+  registerCleanup: (fn: () => void) => void,
+): Adw.ActionRow {
+  const row = new Adw.ActionRow({
+    title: 'Recording Volume Level',
+    subtitle: 'Maximum system output volume while recording',
+  });
+
+  const adjustment = new Gtk.Adjustment({
+    lower: 0,
+    upper: 100,
+    step_increment: 5,
+    page_increment: 10,
+    value: clampDuckVolumePercent(settings.get_int('audio-ducking-volume')),
+  });
+
+  const scale = new Gtk.Scale({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    adjustment,
+    digits: 0,
+    draw_value: false,
+    hexpand: false,
+    width_request: 160,
+    valign: Gtk.Align.CENTER,
+  });
+  scale.add_mark(0, Gtk.PositionType.BOTTOM, null);
+  scale.add_mark(50, Gtk.PositionType.BOTTOM, null);
+  scale.add_mark(100, Gtk.PositionType.BOTTOM, null);
+
+  const valueLabel = new Gtk.Label({
+    label: `${Math.round(adjustment.get_value())}%`,
+    width_chars: 4,
+    xalign: 1,
+    valign: Gtk.Align.CENTER,
+    css_classes: ['dim-label', 'numeric'],
+  });
+
+  let syncing = false;
+  const syncFromSettings = (): void => {
+    syncing = true;
+    try {
+      const value = clampDuckVolumePercent(settings.get_int('audio-ducking-volume'));
+      if (Math.round(adjustment.get_value()) !== value) {
+        adjustment.set_value(value);
+      }
+      valueLabel.set_label(`${value}%`);
+    } finally {
+      syncing = false;
+    }
+  };
+
+  const valueChangedId = adjustment.connect('value-changed', () => {
+    const rounded = clampDuckVolumePercent(adjustment.get_value());
+    valueLabel.set_label(`${rounded}%`);
+    if (syncing) {
+      return;
+    }
+    if (settings.get_int('audio-ducking-volume') !== rounded) {
+      settings.set_int('audio-ducking-volume', rounded);
+    }
+  });
+
+  const changedId = settings.connect('changed::audio-ducking-volume', syncFromSettings);
+  registerCleanup(() => {
+    settings.disconnect(changedId);
+    adjustment.disconnect(valueChangedId);
+  });
+
+  row.add_suffix(scale);
+  row.add_suffix(valueLabel);
+  return row;
+}
+
+function createAudioFileFilter(): Gtk.FileFilter {
+  const filter = new Gtk.FileFilter();
+  filter.set_name('Audio files');
+  filter.add_mime_type('audio/*');
+  filter.add_pattern('*.ogg');
+  filter.add_pattern('*.oga');
+  filter.add_pattern('*.wav');
+  filter.add_pattern('*.mp3');
+  filter.add_pattern('*.flac');
+  return filter;
+}
+
+function createSoundCueRow(
+  settings: Gio.Settings,
+  key: string,
+  title: string,
+  soundPreview: SoundPreviewPlayer,
+  registerCleanup: (fn: () => void) => void,
+): Adw.ComboRow {
+  const options: Array<{ id: string; label: string }> = [
+    ...SOUND_CUE_PRESETS.map((preset) => ({ id: preset.id, label: preset.label })),
+    { id: CUSTOM_SOUND_OPTION_ID, label: 'Custom file…' },
+  ];
+  const customOptionIndex = options.length - 1;
+
+  const row = new Adw.ComboRow({
+    title,
+    model: Gtk.StringList.new(options.map((opt) => opt.label)),
+  });
+
+  const chooseFileBtn = new Gtk.Button({
+    icon_name: 'document-open-symbolic',
+    tooltip_text: 'Choose audio file',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+    visible: false,
+  });
+
+  const previewBtn = new Gtk.Button({
+    icon_name: 'media-playback-start-symbolic',
+    tooltip_text: 'Preview sound',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+
+  let syncing = false;
+  let disposed = false;
+
+  const syncFromSettings = (): void => {
+    syncing = true;
+    try {
+      const value = settings.get_string(key).trim();
+      const isCustom = isCustomSoundPath(value);
+      const presetIdx = isCustom ? -1 : options.findIndex((opt) => opt.id === value);
+
+      if (isCustom) {
+        row.set_selected(customOptionIndex);
+        row.set_subtitle(getSoundCueDisplayLabel(value));
+        row.set_tooltip_text(value);
+        chooseFileBtn.set_visible(true);
+      } else {
+        row.set_selected(presetIdx >= 0 ? presetIdx : 0);
+        row.set_subtitle('');
+        row.set_tooltip_text(null);
+        chooseFileBtn.set_visible(false);
+      }
+
+      previewBtn.set_sensitive(value.length > 0);
+    } finally {
+      syncing = false;
+    }
+  };
+
+  const openFilePicker = (): void => {
+    const dialog = new Gtk.FileDialog({
+      title: `Choose Sound for ${title}`,
+      modal: true,
+    });
+
+    const filters = new Gio.ListStore({ item_type: Gtk.FileFilter.$gtype });
+    filters.append(createAudioFileFilter());
+    dialog.set_filters(filters);
+
+    const currentValue = settings.get_string(key).trim();
+    if (isCustomSoundPath(currentValue)) {
+      const currentFile = Gio.File.new_for_path(currentValue);
+      const parentDir = currentFile.get_parent();
+      if (parentDir?.query_exists(null)) {
+        dialog.set_initial_folder(parentDir);
+      }
+    }
+
+    const parentWindow = row.get_root() as Gtk.Window | null;
+    dialog.open(parentWindow, null, (_src, res) => {
+      if (disposed) {
+        return;
+      }
+      try {
+        const chosenFile = dialog.open_finish(res);
+        const path = chosenFile?.get_path();
+        if (path && path.length > 0) {
+          settings.set_string(key, path);
+          return;
+        }
+      } catch {
+        // User cancelled file chooser; restore prior selection.
+      }
+      syncFromSettings();
+    });
+  };
+
+  syncFromSettings();
+
+  row.connect('notify::selected', () => {
+    if (syncing) {
+      return;
+    }
+    const chosen = options[row.get_selected()];
+    if (!chosen) {
+      return;
+    }
+    if (chosen.id === CUSTOM_SOUND_OPTION_ID) {
+      openFilePicker();
+      return;
+    }
+    if (settings.get_string(key) !== chosen.id) {
+      settings.set_string(key, chosen.id);
+    }
+  });
+
+  chooseFileBtn.connect('clicked', openFilePicker);
+  previewBtn.connect('clicked', () => {
+    soundPreview.preview(settings.get_string(key));
+  });
+
+  const changedId = settings.connect(`changed::${key}`, syncFromSettings);
+  registerCleanup(() => {
+    disposed = true;
+    settings.disconnect(changedId);
+  });
+
+  row.add_suffix(chooseFileBtn);
+  row.add_suffix(previewBtn);
+  return row;
+}
+
 export function buildGeneralPage(
   settings: Gio.Settings,
   registerCleanup: (fn: () => void) => void,
@@ -769,7 +997,7 @@ export function buildGeneralPage(
     createGroupResetButton(
       settings,
       SETTINGS_GROUPS.audio,
-      { tooltip: 'Reset audio input settings to defaults' },
+      { tooltip: 'Reset audio settings to defaults' },
       registerCleanup,
     ),
   );
@@ -789,8 +1017,78 @@ export function buildGeneralPage(
   settings.bind('max-recording-seconds', maxDurationRow, 'value', Gio.SettingsBindFlags.DEFAULT);
   audioGroup.add(maxDurationRow);
 
+  const duckingEnabledRow = new Adw.SwitchRow({
+    title: 'Lower Volume While Recording',
+    subtitle: 'Smoothly reduce system audio output so playback does not interfere with dictation',
+  });
+  settings.bind(
+    'audio-ducking-enabled',
+    duckingEnabledRow,
+    'active',
+    Gio.SettingsBindFlags.DEFAULT,
+  );
+  audioGroup.add(duckingEnabledRow);
+
+  const duckingVolumeRow = createDuckingVolumeRow(settings, registerCleanup);
+  settings.bind('audio-ducking-enabled', duckingVolumeRow, 'sensitive', Gio.SettingsBindFlags.GET);
+  audioGroup.add(duckingVolumeRow);
+
   page.add(audioGroup);
   refreshMics();
+
+  // --- Sound Cues ---
+  const soundPreview = new SoundPreviewPlayer();
+  registerCleanup(() => {
+    soundPreview.destroy();
+  });
+
+  const soundCuesGroup = new Adw.PreferencesGroup({
+    title: 'Sound Cues',
+    description: 'Play subtle audio indicators when dictation starts, stops, and finishes.',
+  });
+  soundCuesGroup.set_header_suffix(
+    createGroupResetButton(
+      settings,
+      SETTINGS_GROUPS.soundCues,
+      { tooltip: 'Reset sound cue settings to defaults' },
+      registerCleanup,
+    ),
+  );
+
+  const soundCuesEnabledRow = new Adw.SwitchRow({
+    title: 'Play Sound Cues',
+  });
+  settings.bind('sound-cues-enabled', soundCuesEnabledRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+  soundCuesGroup.add(soundCuesEnabledRow);
+
+  const startCueRow = createSoundCueRow(
+    settings,
+    'sound-cue-start',
+    'Recording Started',
+    soundPreview,
+    registerCleanup,
+  );
+  const stopCueRow = createSoundCueRow(
+    settings,
+    'sound-cue-stop',
+    'Recording Stopped',
+    soundPreview,
+    registerCleanup,
+  );
+  const completeCueRow = createSoundCueRow(
+    settings,
+    'sound-cue-complete',
+    'Dictation Completed',
+    soundPreview,
+    registerCleanup,
+  );
+
+  for (const cueRow of [startCueRow, stopCueRow, completeCueRow]) {
+    settings.bind('sound-cues-enabled', cueRow, 'sensitive', Gio.SettingsBindFlags.GET);
+    soundCuesGroup.add(cueRow);
+  }
+
+  page.add(soundCuesGroup);
 
   // --- Output & Paste ---
   const outputGroup = new Adw.PreferencesGroup({
