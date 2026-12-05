@@ -46,8 +46,8 @@ export const MODEL_CATALOG: readonly LanguagePackMeta[] = [
   },
   {
     id: 'shenava-rizeh-v1.6',
-    name: 'Persian + English (Shenava Rizeh v1.6)',
-    languages: ['fa', 'en'],
+    name: 'English + Persian (Shenava Rizeh v1.6)',
+    languages: ['en', 'fa'],
     filename: 'shenava-rizeh-v1.6.tzf',
     archiveFilename: 'shenava-rizeh-v1.6.tzf',
     url: 'https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/shenava-rizeh-v1.6.tzf',

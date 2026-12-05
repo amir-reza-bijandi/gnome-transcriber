@@ -5,7 +5,7 @@ On-device speech-to-text dictation extension for GNOME Shell 50 (Wayland), power
 ## Features
 
 - **On-device speech recognition**: Runs locally in a native Rust helper (`transcriber-helper`) using `tinyasr`, Silero VAD, and `tinylid` so the GNOME Shell compositor thread stays responsive.
-- **Multi-language support**: Download and manage 12 official `tinyasr` language packs and the optional [Shenava Rizeh v1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6) Persian/English pack directly from Preferences, with pinned-pack or automatic language detection (`tinylid`).
+- **Multi-language support**: Download and manage 12 official `tinyasr` language packs and the optional [English + Persian (Shenava Rizeh v1.6)](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6) pack directly from Preferences, with pinned-pack or automatic language detection (`tinylid`).
 - **Floating OSD pill & live preview**: Native GNOME Shell overlay pill with live streaming transcription preview (up to 6 configurable lines, RTL/LTR aware) and customizable voice-activity visualizers.
 - **Push-to-Talk & Toggle hotkeys**: Configurable global shortcuts for recording (`Super+Alt+Space` by default, Push-to-Talk mode), canceling (`Escape`), toggling LLM post-processing, and cycling prompt or provider presets.
 - **Smart text output**: Direct Paste (with terminal-aware `Ctrl+Shift+V` and optional clipboard preservation), Clipboard Only, or Direct Type.

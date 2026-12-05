@@ -22,7 +22,7 @@ const PACK_CATALOG: &[(&str, &[&str])] = &[
     ("tr-az", &["tr", "az"]),
     ("uz", &["uz"]),
     ("zh", &["zh"]),
-    ("shenava-rizeh-v1.6", &["fa", "en"]),
+    ("shenava-rizeh-v1.6", &["en", "fa"]),
 ];
 
 pub fn format_words(words: &[tinyasr::Word]) -> String {
