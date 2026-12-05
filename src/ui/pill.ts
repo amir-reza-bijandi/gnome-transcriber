@@ -4,12 +4,23 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Animation from 'resource:///org/gnome/shell/ui/animation.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import type { PillPosition, SessionState } from '../core/types.js';
+import type { PillPosition, PillVisualizerStyle, SessionState } from '../core/types.js';
+import {
+  VISUALIZER_HEIGHT,
+  VISUALIZER_WIDTH,
+  VisualizerEngine,
+  drawVisualizer,
+  type CairoContextLike,
+  type RgbaColor,
+} from './visualizerEngine.js';
 
-const BAR_COUNT = 16;
-const MIN_BAR_HEIGHT = 4;
-const MAX_BAR_HEIGHT = 22;
-const BAR_SMOOTHING_ALPHA = 0.45;
+const VISUALIZER_FRAME_INTERVAL_MS = 16;
+const DEFAULT_ACCENT_COLOR: RgbaColor = {
+  r: 53 / 255,
+  g: 132 / 255,
+  b: 228 / 255,
+  a: 1,
+};
 
 const PILL_BOTTOM_MARGIN = 56;
 const PILL_TOP_MARGIN = 48;
@@ -23,7 +34,6 @@ const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
-const BAR_ANIMATION_DURATION_MS = 75;
 
 const STATE_STYLE_CLASSES = [
   'transcriber-pill-recording',
@@ -39,6 +49,7 @@ const LTR_CHAR_REGEX = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
 
 export interface FloatingPillOptions {
   position?: PillPosition;
+  visualizerStyle?: PillVisualizerStyle;
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
   onCancel?: () => void;
@@ -100,9 +111,8 @@ export class FloatingPill {
   private readonly pillBox: St.BoxLayout;
   private readonly icon: St.Icon;
   private readonly spinner: Animation.Spinner;
-  private readonly barsBox: St.BoxLayout;
-  private readonly bars: St.Widget[] = [];
-  private readonly smoothedLevels: number[] = new Array<number>(BAR_COUNT).fill(0);
+  private readonly visualizerArea: St.DrawingArea;
+  private readonly visualizerEngine = new VisualizerEngine();
   private readonly statusLabel: St.Label;
   private readonly closeButton: St.Button;
   private readonly onCancel?: () => void;
@@ -111,6 +121,7 @@ export class FloatingPill {
 
   private state: SessionState = 'IDLE';
   private position: PillPosition;
+  private visualizerStyle: PillVisualizerStyle;
   private livePreviewEnabled: boolean;
   private livePreviewMaxLines: number;
   private lastCommitted = '';
@@ -118,12 +129,16 @@ export class FloatingPill {
   private isShowing = false;
 
   private errorHideTimerId: number | null = null;
+  private animationTimerId: number | null = null;
+  private lastFrameTimeUs: number | null = null;
+  private repaintId: number | null = null;
   private monitorsChangedId: number | null = null;
   private closeClickedId: number | null = null;
   private destroyed = false;
 
   constructor(options: FloatingPillOptions = {}) {
     this.position = options.position ?? 'bottom';
+    this.visualizerStyle = options.visualizerStyle ?? 'bars';
     this.livePreviewEnabled = options.livePreviewEnabled ?? true;
     this.livePreviewMaxLines = this.clampPreviewLines(
       options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
@@ -164,21 +179,32 @@ export class FloatingPill {
     this.spinner.y_align = Clutter.ActorAlign.CENTER;
     this.pillBox.add_child(this.spinner);
 
-    this.barsBox = new St.BoxLayout({
-      style_class: 'transcriber-pill-bars',
-      vertical: false,
+    this.visualizerArea = new St.DrawingArea({
+      style_class: 'transcriber-pill-visualizer',
+      width: VISUALIZER_WIDTH,
+      height: VISUALIZER_HEIGHT,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    for (let i = 0; i < BAR_COUNT; i++) {
-      const bar = new St.Widget({
-        style_class: 'transcriber-pill-bar',
-        y_align: Clutter.ActorAlign.CENTER,
-      });
-      bar.set_height(MIN_BAR_HEIGHT);
-      this.bars.push(bar);
-      this.barsBox.add_child(bar);
-    }
-    this.pillBox.add_child(this.barsBox);
+    this.repaintId = this.visualizerArea.connect('repaint', (area: St.DrawingArea) => {
+      if (this.destroyed) {
+        return;
+      }
+      const [width, height] = area.get_surface_size();
+      const cr = area.get_context() as unknown as CairoContextLike & { $dispose?: () => void };
+      try {
+        drawVisualizer(
+          cr,
+          width,
+          height,
+          this.visualizerStyle,
+          this.visualizerEngine.getSnapshot(),
+          this.readAccentColor(area),
+        );
+      } finally {
+        cr.$dispose?.();
+      }
+    });
+    this.pillBox.add_child(this.visualizerArea);
 
     this.statusLabel = new St.Label({
       text: '',
@@ -269,10 +295,10 @@ export class FloatingPill {
         this.spinner.stop();
         this.icon.icon_name = 'audio-input-microphone-symbolic';
         this.icon.show();
-        this.barsBox.show();
+        this.visualizerArea.show();
         this.statusLabel.hide();
         this.closeButton.show();
-        this.resetBars();
+        this.resetVisualizer();
         this.clearLivePreview();
         break;
       }
@@ -280,7 +306,8 @@ export class FloatingPill {
         this.pillBox.add_style_class_name('transcriber-pill-transcribing');
         this.icon.hide();
         this.spinner.play();
-        this.barsBox.hide();
+        this.stopAnimationLoop();
+        this.visualizerArea.hide();
         this.previewBox.hide();
         this.statusLabel.text = message?.trim() || 'Transcribing';
         this.statusLabel.show();
@@ -291,7 +318,8 @@ export class FloatingPill {
         this.pillBox.add_style_class_name('transcriber-pill-postprocessing');
         this.icon.hide();
         this.spinner.play();
-        this.barsBox.hide();
+        this.stopAnimationLoop();
+        this.visualizerArea.hide();
         this.previewBox.hide();
         this.statusLabel.text = message?.trim() || 'Refining';
         this.statusLabel.show();
@@ -303,7 +331,8 @@ export class FloatingPill {
         this.spinner.stop();
         this.icon.icon_name = 'dialog-error-symbolic';
         this.icon.show();
-        this.barsBox.hide();
+        this.stopAnimationLoop();
+        this.visualizerArea.hide();
         this.previewBox.hide();
         this.statusLabel.text = truncateText(
           message?.trim() || 'Transcription failed',
@@ -324,24 +353,17 @@ export class FloatingPill {
       return;
     }
 
-    const heightSpan = MAX_BAR_HEIGHT - MIN_BAR_HEIGHT;
-    for (let i = 0; i < BAR_COUNT; i++) {
-      const raw = bars[i] ?? 0;
-      const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
-      const prev = this.smoothedLevels[i] ?? 0;
-      const next = prev + (clamped - prev) * BAR_SMOOTHING_ALPHA;
-      this.smoothedLevels[i] = next;
+    this.visualizerEngine.setTargetLevels(bars);
+  }
 
-      const bar = this.bars[i];
-      if (bar) {
-        const targetHeight = Math.round(MIN_BAR_HEIGHT + next * heightSpan);
-        bar.remove_all_transitions();
-        bar.ease({
-          height: targetHeight,
-          duration: BAR_ANIMATION_DURATION_MS,
-          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
-      }
+  setVisualizerStyle(style: PillVisualizerStyle): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.visualizerStyle = style;
+    if (this.container.visible && this.state === 'RECORDING') {
+      this.visualizerArea.queue_repaint();
     }
   }
 
@@ -392,12 +414,15 @@ export class FloatingPill {
     this.destroyed = true;
 
     this.clearErrorTimer();
+    this.stopAnimationLoop();
     this.spinner.stop();
     this.container.remove_all_transitions();
     this.pillBox.remove_all_transitions();
     this.previewBox.remove_all_transitions();
-    for (const bar of this.bars) {
-      bar.remove_all_transitions();
+
+    if (this.repaintId !== null) {
+      this.visualizerArea.disconnect(this.repaintId);
+      this.repaintId = null;
     }
 
     if (this.closeClickedId !== null) {
@@ -531,15 +556,66 @@ export class FloatingPill {
     this.previewBox.hide();
   }
 
-  private resetBars(): void {
-    for (let i = 0; i < BAR_COUNT; i++) {
-      this.smoothedLevels[i] = 0;
-      const bar = this.bars[i];
-      if (bar) {
-        bar.remove_all_transitions();
-        bar.set_height(MIN_BAR_HEIGHT);
-      }
+  private resetVisualizer(): void {
+    this.visualizerEngine.reset();
+    if (this.visualizerArea.visible) {
+      this.visualizerArea.queue_repaint();
     }
+  }
+
+  private startAnimationLoop(): void {
+    if (this.destroyed || this.animationTimerId !== null) {
+      return;
+    }
+    this.lastFrameTimeUs = GLib.get_monotonic_time();
+    this.animationTimerId = GLib.timeout_add(
+      GLib.PRIORITY_DEFAULT,
+      VISUALIZER_FRAME_INTERVAL_MS,
+      () => {
+        if (
+          this.destroyed ||
+          this.state !== 'RECORDING' ||
+          this.position === 'hidden' ||
+          !this.container.visible
+        ) {
+          this.animationTimerId = null;
+          this.lastFrameTimeUs = null;
+          return GLib.SOURCE_REMOVE;
+        }
+        const nowUs = GLib.get_monotonic_time();
+        const prevUs = this.lastFrameTimeUs ?? nowUs;
+        this.lastFrameTimeUs = nowUs;
+        const dtSec = (nowUs - prevUs) / 1_000_000;
+        this.visualizerEngine.step(dtSec > 0 ? dtSec : VISUALIZER_FRAME_INTERVAL_MS / 1000);
+        this.visualizerArea.queue_repaint();
+        return GLib.SOURCE_CONTINUE;
+      },
+    );
+  }
+
+  private stopAnimationLoop(): void {
+    if (this.animationTimerId !== null) {
+      GLib.Source.remove(this.animationTimerId);
+      this.animationTimerId = null;
+    }
+    this.lastFrameTimeUs = null;
+  }
+
+  private readAccentColor(area: St.DrawingArea): RgbaColor {
+    try {
+      const fg = area.get_theme_node().get_foreground_color();
+      if (fg.alpha > 0) {
+        return {
+          r: fg.red / 255,
+          g: fg.green / 255,
+          b: fg.blue / 255,
+          a: fg.alpha / 255,
+        };
+      }
+    } catch {
+      // Fallback to Adwaita blue when theme node is not yet realized.
+    }
+    return DEFAULT_ACCENT_COLOR;
   }
 
   private clearStateClasses(): void {
@@ -605,9 +681,10 @@ export class FloatingPill {
     if (this.destroyed) {
       return;
     }
+    this.stopAnimationLoop();
     if (!this.isShowing && !this.container.visible) {
       this.spinner.stop();
-      this.resetBars();
+      this.resetVisualizer();
       this.clearLivePreview();
       return;
     }
@@ -622,7 +699,7 @@ export class FloatingPill {
         if (!this.destroyed && !this.isShowing) {
           this.container.hide();
           this.spinner.stop();
-          this.resetBars();
+          this.resetVisualizer();
           this.clearLivePreview();
         }
       },
@@ -636,6 +713,12 @@ export class FloatingPill {
     }
 
     this.showOverlay();
+    if (this.state === 'RECORDING') {
+      this.startAnimationLoop();
+      this.visualizerArea.queue_repaint();
+    } else {
+      this.stopAnimationLoop();
+    }
   }
 
   private reposition(): void {

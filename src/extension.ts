@@ -16,6 +16,7 @@ import type {
   HistoryEntry,
   LanguageMode,
   PillPosition,
+  PillVisualizerStyle,
   PostProcessProvider,
   SessionState,
   ThinkingLevel,
@@ -37,6 +38,7 @@ import {
 import { SecretStore } from './postprocess/secrets.js';
 import { PanelIndicator, type PanelIndicatorInstance } from './ui/panelIndicator.js';
 import { FloatingPill } from './ui/pill.js';
+import { normalizePillVisualizerStyle } from './ui/visualizerEngine.js';
 
 const MAX_HELPER_THREADS = 4;
 
@@ -87,6 +89,7 @@ export default class TranscriberExtension extends Extension {
     this.outputSink = new WaylandOutputSink({ settings });
     this.pill = new FloatingPill({
       position: this.readPillPosition(),
+      visualizerStyle: this.readPillVisualizerStyle(),
       livePreviewEnabled: settings.get_boolean('live-preview-enabled'),
       livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
       onCancel: () => {
@@ -250,6 +253,9 @@ export default class TranscriberExtension extends Extension {
     this.settingsSignalIds.push(
       settings.connect('changed::pill-position', () => {
         this.pill?.setPosition(this.readPillPosition());
+      }),
+      settings.connect('changed::pill-visualizer-style', () => {
+        this.pill?.setVisualizerStyle(this.readPillVisualizerStyle());
       }),
       settings.connect('changed::live-preview-enabled', () => {
         this.pill?.setLivePreviewEnabled(settings.get_boolean('live-preview-enabled'));
@@ -436,6 +442,10 @@ export default class TranscriberExtension extends Extension {
       return raw;
     }
     return 'bottom';
+  }
+
+  private readPillVisualizerStyle(): PillVisualizerStyle {
+    return normalizePillVisualizerStyle(this.settings?.get_string('pill-visualizer-style'));
   }
 
   private readSessionSettings(): SessionSettings {

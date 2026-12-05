@@ -4,7 +4,7 @@
 
 .transcriber-pill {
   border-radius: 999px;
-  padding: 8px 16px;
+  padding: 8px 8px 8px 16px;
   margin: 0;
   spacing: 10px;
   font-weight: normal;
@@ -30,15 +30,10 @@
   color: #e01b24;
 }
 
-.transcriber-pill-bars {
-  spacing: 3px;
+.transcriber-pill-visualizer {
+  width: 108px;
   height: 24px;
-}
-
-.transcriber-pill-bar {
-  width: 3px;
-  border-radius: 2px;
-  background-color: -st-accent-color;
+  color: -st-accent-color;
 }
 
 .transcriber-pill-status {
