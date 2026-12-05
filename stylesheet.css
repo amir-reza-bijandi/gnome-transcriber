@@ -92,12 +92,14 @@
 .transcriber-panel-separator {
   width: 1px;
   height: 12px;
-  background-color: rgba(255, 255, 255, 0.28);
+  background-color: currentColor;
+  opacity: 0.28;
   margin: 0 1px;
 }
 
-.transcriber-panel-badge {
+.panel-button .transcriber-panel-badge {
   icon-size: 13px;
+  padding: 0;
 }
 
 .transcriber-panel-menu {

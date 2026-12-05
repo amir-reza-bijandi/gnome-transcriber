@@ -317,9 +317,9 @@ export class SessionController {
         processedText,
         provider: config.provider,
         model: config.model,
-        ...(config.providerPresetName ? { providerPresetName: config.providerPresetName } : {}),
-        ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
-        ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
+        providerPresetName: config.providerPresetName,
+        promptPresetName: config.promptPresetName,
+        translatedTo: config.translatedTo,
         thinkingLevel: config.thinkingLevel,
         error: undefined,
       });
@@ -332,11 +332,9 @@ export class SessionController {
           ? {
               provider: config.provider,
               model: config.model,
-              ...(config.providerPresetName
-                ? { providerPresetName: config.providerPresetName }
-                : {}),
-              ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
-              ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
+              providerPresetName: config.providerPresetName,
+              promptPresetName: config.promptPresetName,
+              translatedTo: config.translatedTo,
               thinkingLevel: config.thinkingLevel,
             }
           : {}),

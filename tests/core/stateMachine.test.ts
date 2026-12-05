@@ -107,6 +107,7 @@ async function flushMicrotasks(): Promise<void> {
 function createHarness(overrides?: {
   settings?: Partial<SessionSettings>;
   postProcessConfig?: Partial<PostProcessConfig>;
+  getPostProcessConfig?: () => PostProcessConfig | Promise<PostProcessConfig>;
   postProcessor?: SessionPostProcessor;
   outputSink?: OutputSink;
 }) {
@@ -139,7 +140,8 @@ function createHarness(overrides?: {
 
   const settingsReader: SettingsReader = {
     getSessionSettings: () => ({ ...settingsState }),
-    getPostProcessConfig: () => ({ ...ppConfig }),
+    getPostProcessConfig: () =>
+      overrides?.getPostProcessConfig ? overrides.getPostProcessConfig() : { ...ppConfig },
   };
 
   const postProcessor: SessionPostProcessor = overrides?.postProcessor ?? {
@@ -600,5 +602,59 @@ describe('SessionController', () => {
       status: 'ok',
       translatedTo: 'English',
     });
+  });
+
+  it('clears stale translatedTo and promptPresetName when retrying post-processing with different modes', async () => {
+    let currentConfig: PostProcessConfig = {
+      provider: 'openai',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-test',
+      model: 'openai/gpt-4o-mini',
+      thinkingLevel: 'off',
+      systemPrompt: 'Translate to English.',
+      timeoutSec: 30,
+      providerPresetName: 'OpenRouter',
+      promptPresetName: 'Clean Dictation',
+      translatedTo: 'English',
+    };
+
+    const h = createHarness({
+      settings: { postProcessEnabled: true },
+      getPostProcessConfig: async () => currentConfig,
+    });
+
+    h.controller.startRecording();
+    h.controller.stopRecording();
+    h.worker.emitEvent({
+      type: 'transcription',
+      text: 'سلام دنیا',
+      pack: 'en-fa',
+      detected_language: 'fa',
+      duration_ms: 900,
+    });
+    await flushMicrotasks();
+
+    const initial = h.history.search('')[0]!;
+    expect(initial.translatedTo).toBe('English');
+    expect(initial.promptPresetName).toBe('Clean Dictation');
+
+    // Retry with Translation OFF (Refining only) -> translatedTo must be cleared
+    currentConfig = {
+      ...currentConfig,
+      translatedTo: undefined,
+    };
+    const afterRefineOnly = await h.controller.retryPostProcess(initial.id);
+    expect(afterRefineOnly?.translatedTo).toBeUndefined();
+    expect(afterRefineOnly?.promptPresetName).toBe('Clean Dictation');
+
+    // Retry with Refining OFF (Translation only) -> promptPresetName must be cleared
+    currentConfig = {
+      ...currentConfig,
+      promptPresetName: undefined,
+      translatedTo: 'French',
+    };
+    const afterTranslateOnly = await h.controller.retryPostProcess(initial.id);
+    expect(afterTranslateOnly?.promptPresetName).toBeUndefined();
+    expect(afterTranslateOnly?.translatedTo).toBe('French');
   });
 });

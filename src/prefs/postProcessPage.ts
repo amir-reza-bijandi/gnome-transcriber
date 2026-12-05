@@ -7,7 +7,6 @@ import { createGroupResetButton } from './resetHelpers.js';
 import {
   addCustomPreset,
   addProviderPreset,
-  buildComposedInstructions,
   DEFAULT_BASE_URLS,
   deleteCustomPreset,
   deleteProviderPreset,
@@ -20,6 +19,7 @@ import {
   resolveActivePromptPreset,
   resolveActiveProviderPreset,
   resolveActiveSystemPrompt,
+  resolvePostProcessRequestConfig,
   resolveTranslationLanguage,
   TRANSLATION_LANGUAGES,
   updatePromptPreset,
@@ -110,56 +110,25 @@ export async function readActivePostProcessConfig(
   settings: Gio.Settings,
   secretStore: SecretStore,
 ): Promise<PostProcessConfig> {
-  const activeProvider = resolveActiveProviderPreset(
-    settings.get_string('postprocess-provider-presets-json'),
-    settings.get_string('postprocess-provider-preset-id'),
-  );
+  const providerPresetsJson = settings.get_string('postprocess-provider-presets-json');
+  const activeProviderPresetId = settings.get_string('postprocess-provider-preset-id');
+  const activeProvider = resolveActiveProviderPreset(providerPresetsJson, activeProviderPresetId);
   if (!activeProvider) {
     throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
   }
 
-  const refineEnabled = settings.get_boolean('postprocess-enabled');
-  const translateEnabled = settings.get_boolean('postprocess-translate-enabled');
-  const targetLanguage = resolveTranslationLanguage(
-    settings.get_string('postprocess-translate-language'),
-  );
-  // Manual History post-processing falls back to Refining if both toggles are off.
-  const effectiveRefine = refineEnabled || !translateEnabled;
-
-  let refinePrompt = '';
-  let promptPresetName: string | undefined;
-  if (effectiveRefine) {
-    const activePrompt = resolveActivePromptPreset(
-      settings.get_string('postprocess-prompts-json'),
-      settings.get_string('postprocess-prompt-id'),
-    );
-    if (!activePrompt) {
-      throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
-    }
-    refinePrompt = activePrompt.prompt;
-    promptPresetName = activePrompt.name;
-  }
-
   const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
-  const systemPrompt = buildComposedInstructions({
-    refineEnabled: effectiveRefine,
-    refinePrompt,
-    translateEnabled,
-    targetLanguage,
-  });
-
-  return {
-    provider: activeProvider.provider,
-    baseUrl: activeProvider.baseUrl || DEFAULT_BASE_URLS[activeProvider.provider],
+  return resolvePostProcessRequestConfig({
+    providerPresetsJson,
+    activeProviderPresetId,
+    promptsJson: settings.get_string('postprocess-prompts-json'),
+    activePromptId: settings.get_string('postprocess-prompt-id'),
+    refineEnabled: settings.get_boolean('postprocess-enabled'),
+    translateEnabled: settings.get_boolean('postprocess-translate-enabled'),
+    targetLanguage: settings.get_string('postprocess-translate-language'),
     apiKey,
-    model: activeProvider.model,
-    thinkingLevel: activeProvider.thinkingLevel,
-    systemPrompt,
     timeoutSec: settings.get_int('postprocess-timeout-sec'),
-    providerPresetName: activeProvider.name,
-    ...(promptPresetName ? { promptPresetName } : {}),
-    ...(translateEnabled ? { translatedTo: targetLanguage } : {}),
-  };
+  });
 }
 
 export function buildPostProcessPage(
@@ -231,6 +200,8 @@ export function buildPostProcessPage(
   const translateLangRow = new Adw.ComboRow({
     title: 'Translate To',
     enable_search: true,
+    search_match_mode: Gtk.StringFilterMatchMode.SUBSTRING,
+    expression: Gtk.PropertyExpression.new(Gtk.StringObject.$gtype, null, 'string'),
     model: Gtk.StringList.new([...TRANSLATION_LANGUAGES, 'Custom…']),
   });
   enableGroup.add(translateLangRow);
@@ -264,6 +235,9 @@ export function buildPostProcessPage(
         const idx = TRANSLATION_LANGUAGES.indexOf(current);
         translateLangRow.set_selected(idx >= 0 ? idx : 0);
         customLangRow.set_visible(false);
+        if (customLangRow.get_text().length > 0) {
+          customLangRow.set_text('');
+        }
       } else {
         translateLangRow.set_selected(customLangIndex);
         customLangRow.set_visible(true);
@@ -284,13 +258,18 @@ export function buildPostProcessPage(
     const idx = translateLangRow.get_selected();
     if (idx === customLangIndex) {
       customLangRow.set_visible(true);
-      const customText = customLangRow.get_text().trim();
-      if (customText.length > 0) {
-        writeTranslateLang(customText);
-      }
+      writeTranslateLang(customLangRow.get_text().trim());
       return;
     }
     customLangRow.set_visible(false);
+    syncingTranslateLang = true;
+    try {
+      if (customLangRow.get_text().length > 0) {
+        customLangRow.set_text('');
+      }
+    } finally {
+      syncingTranslateLang = false;
+    }
     const chosen = TRANSLATION_LANGUAGES[idx];
     if (chosen) {
       writeTranslateLang(chosen);
@@ -301,10 +280,7 @@ export function buildPostProcessPage(
     if (syncingTranslateLang || translateLangRow.get_selected() !== customLangIndex) {
       return;
     }
-    const trimmed = customLangRow.get_text().trim();
-    if (trimmed.length > 0) {
-      writeTranslateLang(trimmed);
-    }
+    writeTranslateLang(customLangRow.get_text().trim());
   });
 
   const unavailableRow = new Adw.ActionRow({

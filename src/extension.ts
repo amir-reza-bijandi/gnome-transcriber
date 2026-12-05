@@ -25,14 +25,12 @@ import { HotkeyManager } from './platform/hotkeys.js';
 import { WaylandOutputSink } from './platform/output.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import {
-  buildComposedInstructions,
   cyclePromptPreset,
   cycleProviderPreset,
-  DEFAULT_BASE_URLS,
   PostProcessError,
   PostProcessor,
-  resolveActivePromptPreset,
   resolveActiveProviderPreset,
+  resolvePostProcessRequestConfig,
   resolveTranslationLanguage,
   type PostProcessConfig,
 } from './postprocess/index.js';
@@ -464,54 +462,24 @@ export default class TranscriberExtension extends Extension {
   private async readPostProcessConfig(): Promise<PostProcessConfig> {
     const settings = this.settings!;
     const secretStore = this.secretStore!;
-    const activeProvider = resolveActiveProviderPreset(
-      settings.get_string('postprocess-provider-presets-json'),
-      settings.get_string('postprocess-provider-preset-id'),
-    );
+    const providerPresetsJson = settings.get_string('postprocess-provider-presets-json');
+    const activeProviderPresetId = settings.get_string('postprocess-provider-preset-id');
+    const activeProvider = resolveActiveProviderPreset(providerPresetsJson, activeProviderPresetId);
     if (!activeProvider) {
       throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
     }
 
-    const refineEnabled = settings.get_boolean('postprocess-enabled');
-    const translateEnabled = settings.get_boolean('postprocess-translate-enabled');
-    const targetLanguage = resolveTranslationLanguage(
-      settings.get_string('postprocess-translate-language'),
-    );
-    const effectiveRefine = refineEnabled || !translateEnabled;
-
-    let refinePrompt = '';
-    let promptPresetName: string | undefined;
-    if (effectiveRefine) {
-      const activePrompt = resolveActivePromptPreset(
-        settings.get_string('postprocess-prompts-json'),
-        settings.get_string('postprocess-prompt-id'),
-      );
-      if (!activePrompt) {
-        throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
-      }
-      refinePrompt = activePrompt.prompt;
-      promptPresetName = activePrompt.name;
-    }
-
     const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
-    const systemPrompt = buildComposedInstructions({
-      refineEnabled: effectiveRefine,
-      refinePrompt,
-      translateEnabled,
-      targetLanguage,
-    });
-
-    return {
-      provider: activeProvider.provider,
-      baseUrl: activeProvider.baseUrl || DEFAULT_BASE_URLS[activeProvider.provider],
+    return resolvePostProcessRequestConfig({
+      providerPresetsJson,
+      activeProviderPresetId,
+      promptsJson: settings.get_string('postprocess-prompts-json'),
+      activePromptId: settings.get_string('postprocess-prompt-id'),
+      refineEnabled: settings.get_boolean('postprocess-enabled'),
+      translateEnabled: settings.get_boolean('postprocess-translate-enabled'),
+      targetLanguage: settings.get_string('postprocess-translate-language'),
       apiKey,
-      model: activeProvider.model,
-      thinkingLevel: activeProvider.thinkingLevel,
-      systemPrompt,
       timeoutSec: settings.get_int('postprocess-timeout-sec'),
-      providerPresetName: activeProvider.name,
-      ...(promptPresetName ? { promptPresetName } : {}),
-      ...(translateEnabled ? { translatedTo: targetLanguage } : {}),
-    };
+    });
   }
 }

@@ -125,6 +125,66 @@ export {
   type ThinkingLevel,
 };
 
+export interface ResolvePostProcessRequestInput {
+  providerPresetsJson: string;
+  activeProviderPresetId: string;
+  promptsJson: string;
+  activePromptId: string;
+  refineEnabled: boolean;
+  translateEnabled: boolean;
+  targetLanguage: string;
+  apiKey: string;
+  timeoutSec: number;
+}
+
+export function resolvePostProcessRequestConfig(
+  input: ResolvePostProcessRequestInput,
+): PostProcessConfig {
+  const activeProvider = resolveActiveProviderPreset(
+    input.providerPresetsJson,
+    input.activeProviderPresetId,
+  );
+  if (!activeProvider) {
+    throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
+  }
+
+  const targetLanguage = resolveTranslationLanguage(input.targetLanguage);
+  // If both Refining and Translation are off (e.g., manual History post-process or invert mode),
+  // fall back to Refining with the active prompt preset.
+  const effectiveRefine = input.refineEnabled || !input.translateEnabled;
+
+  let refinePrompt = '';
+  let promptPresetName: string | undefined;
+  if (effectiveRefine) {
+    const activePrompt = resolveActivePromptPreset(input.promptsJson, input.activePromptId);
+    if (!activePrompt) {
+      throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+    }
+    refinePrompt = activePrompt.prompt;
+    promptPresetName = activePrompt.name;
+  }
+
+  const systemPrompt = buildComposedInstructions({
+    refineEnabled: effectiveRefine,
+    refinePrompt,
+    translateEnabled: input.translateEnabled,
+    targetLanguage,
+  });
+
+  return {
+    provider: activeProvider.provider,
+    baseUrl: activeProvider.baseUrl || DEFAULT_BASE_URLS[activeProvider.provider],
+    apiKey: input.apiKey,
+    model: activeProvider.model,
+    thinkingLevel: activeProvider.thinkingLevel,
+    systemPrompt,
+    timeoutSec: input.timeoutSec,
+    providerPresetName: activeProvider.name,
+    ...(promptPresetName ? { promptPresetName } : {}),
+    ...(input.translateEnabled ? { translatedTo: targetLanguage } : {}),
+  };
+}
+
 function extractApiErrorMessage(body: string, status: number): string {
   const trimmed = body.trim();
   if (trimmed.length > 0) {
