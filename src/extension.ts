@@ -326,7 +326,6 @@ export default class TranscriberExtension extends Extension {
         onOpenPreferences: () => {
           this.openPreferences();
         },
-        getInstalledPacks: () => this.getInstalledPacks(),
         getRecentHistory: () => this.getRecentHistory(),
         onCopyHistoryEntry: () => {
           this.showOsd('edit-copy-symbolic', 'Copied to clipboard');
