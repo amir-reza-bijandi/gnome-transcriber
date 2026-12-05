@@ -25,7 +25,7 @@ const EXPECTED_PACK_IDS = [
 
 describe('MODEL_CATALOG', () => {
   it('contains all 12 official tinyasr language packs pinned to the verified commit', () => {
-    expect(MODEL_CATALOG).toHaveLength(12);
+    expect(MODEL_CATALOG).toHaveLength(13);
 
     const ids = MODEL_CATALOG.map((pack) => pack.id);
     for (const expectedId of EXPECTED_PACK_IDS) {
@@ -35,7 +35,8 @@ describe('MODEL_CATALOG', () => {
     const expectedPrefix = `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_COMMIT}/models/`;
     expect(TINYASR_COMMIT).toBe('074a32767c4e9a1088355399156372b38ee09354');
 
-    for (const pack of MODEL_CATALOG) {
+    for (const id of EXPECTED_PACK_IDS) {
+      const pack = getLanguagePackById(id)!;
       expect(pack.filename).toBe(`${pack.id}.tzf`);
       expect(pack.archiveFilename).toBe(`${pack.id}.tzf.gz`);
       expect(pack.url).toBe(`${expectedPrefix}${pack.id}.tzf.gz`);
@@ -66,6 +67,14 @@ describe('MODEL_CATALOG', () => {
 describe('resolvePackForLanguage', () => {
   it('selects en-fa when Persian is detected and both en-fa and en-ru-uk are installed', () => {
     expect(resolvePackForLanguage('fa', ['en-fa', 'en-ru-uk'], 'en-fa')).toBe('en-fa');
+  });
+
+  it('honors the selected Persian pack while retaining English routing priority', () => {
+    const shenava = 'shenava-rizeh-v1.6';
+    const installed = ['en-fa', shenava];
+    expect(resolvePackForLanguage('fa', installed, shenava)).toBe(shenava);
+    expect(resolvePackForLanguage('fa', installed, 'en-fa')).toBe('en-fa');
+    expect(resolvePackForLanguage('en', installed, shenava)).toBe('en-fa');
   });
 
   it('prefers en-ru-uk over en-fa when English is detected and both are installed', () => {

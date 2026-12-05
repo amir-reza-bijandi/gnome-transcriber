@@ -191,15 +191,17 @@ export class ModelDownloader {
         throw new DownloadCancelledError();
       }
 
-      onProgress?.({
-        assetId: meta.id,
-        stage: 'decompressing',
-        bytesDownloaded: meta.approxSizeBytes,
-        totalBytes: meta.approxSizeBytes,
-        fraction: 1,
-      });
+      if (meta.archiveFilename !== meta.filename) {
+        onProgress?.({
+          assetId: meta.id,
+          stage: 'decompressing',
+          bytesDownloaded: meta.approxSizeBytes,
+          totalBytes: meta.approxSizeBytes,
+          fraction: 1,
+        });
 
-      await this.fileStore.gunzip(archivePartPath, decompressedPartPath, cancellable);
+        await this.fileStore.gunzip(archivePartPath, decompressedPartPath, cancellable);
+      }
 
       if (cancellable?.isCancelled()) {
         throw new DownloadCancelledError();

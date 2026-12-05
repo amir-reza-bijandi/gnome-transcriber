@@ -22,6 +22,7 @@ const PACK_CATALOG: &[(&str, &[&str])] = &[
     ("tr-az", &["tr", "az"]),
     ("uz", &["uz"]),
     ("zh", &["zh"]),
+    ("shenava-rizeh-v1.6", &["fa", "en"]),
 ];
 
 pub fn format_words(words: &[tinyasr::Word]) -> String {
@@ -47,6 +48,12 @@ pub fn select_pack(
         return active_pack.to_string();
     };
 
+    if lang.eq_ignore_ascii_case("fa")
+        && installed_packs.iter().any(|p| p == active_pack)
+        && pack_supports_lang(active_pack, "fa")
+    {
+        return active_pack.to_string();
+    }
     for &(pack_id, langs) in PACK_CATALOG {
         if langs.iter().any(|&code| code.eq_ignore_ascii_case(lang))
             && installed_packs.iter().any(|p| p == pack_id)

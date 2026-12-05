@@ -45,6 +45,17 @@ export const MODEL_CATALOG: readonly LanguagePackMeta[] = [
     priority: 3,
   },
   {
+    id: 'shenava-rizeh-v1.6',
+    name: 'Persian + English (Shenava Rizeh v1.6)',
+    languages: ['fa', 'en'],
+    filename: 'shenava-rizeh-v1.6.tzf',
+    archiveFilename: 'shenava-rizeh-v1.6.tzf',
+    url: 'https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/shenava-rizeh-v1.6.tzf',
+    approxSizeBytes: 34_619_127,
+    sha256: 'df181fd7664592c013d0b8346f41331be16c50ddc7ddea8c38bbc3abe9965fc1',
+    priority: 13,
+  },
+  {
     id: 'en-ru-uk',
     name: 'English + Russian + Ukrainian',
     languages: ['en', 'ru', 'uk'],
@@ -181,6 +192,14 @@ export function resolvePackForLanguage(
   }
 
   const installedSet = new Set(installedIds);
+
+  if (
+    normalizedLang === 'fa' &&
+    installedSet.has(fallbackId) &&
+    getLanguagePackById(fallbackId)?.languages.includes('fa')
+  ) {
+    return fallbackId;
+  }
 
   for (const pack of PACKS_BY_PRIORITY) {
     if (
