@@ -11,15 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { getLanguagePackById } from '../core/catalog.js';
 import type { HistoryEntry, LanguageMode, SessionState } from '../core/types.js';
 import { mergePromptPresets } from '../postprocess/presets.js';
-import {
-  ensureProviderPresets,
-  type LegacyProviderSettings,
-} from '../postprocess/providerPresets.js';
-import {
-  DEFAULT_BASE_URLS,
-  type PostProcessProvider,
-  type ThinkingLevel,
-} from '../postprocess/types.js';
+import { ensureProviderPresets } from '../postprocess/providerPresets.js';
 
 const MAX_RECENT_HISTORY = 5;
 const MAX_HISTORY_LABEL_LENGTH = 44;
@@ -33,20 +25,6 @@ export interface PanelIndicatorOptions {
   getInstalledPacks?: () => readonly string[];
   getRecentHistory?: () => readonly HistoryEntry[];
   onCopyHistoryEntry?: (entry: HistoryEntry) => void;
-}
-
-function isValidProvider(value: string): value is PostProcessProvider {
-  return value === 'openai' || value === 'gemini' || value === 'anthropic';
-}
-
-function isValidThinkingLevel(value: string): value is ThinkingLevel {
-  return (
-    value === 'off' ||
-    value === 'minimal' ||
-    value === 'low' ||
-    value === 'medium' ||
-    value === 'high'
-  );
 }
 
 function formatPackLabel(packId: string): string {
@@ -627,8 +605,18 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     const presets = mergePromptPresets(rawJson);
     const active = presets.find((p) => p.id === activeId) ?? presets[0];
 
-    this._promptPresetSubMenu.label.text = `Prompt Preset: ${active?.name ?? 'Default'}`;
+    this._promptPresetSubMenu.label.text = `Prompt Preset: ${active?.name ?? 'None'}`;
     this._promptPresetSubMenu.menu.removeAll();
+
+    if (presets.length === 0) {
+      const emptyItem = new PopupMenu.PopupMenuItem('No prompts configured', {
+        reactive: false,
+        can_focus: false,
+        style_class: 'transcriber-menu-empty',
+      });
+      this._promptPresetSubMenu.menu.addMenuItem(emptyItem);
+      return;
+    }
 
     for (const preset of presets) {
       const item = new PopupMenu.PopupMenuItem(preset.name);
@@ -640,32 +628,28 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
   }
 
-  private _readLegacyProviderSettings(): LegacyProviderSettings {
-    const rawProvider = this._settings.get_string('postprocess-provider');
-    const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
-    const rawThinking = this._settings.get_string('postprocess-thinking-level');
-    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
-    return {
-      provider,
-      baseUrl: this._settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
-      model: this._settings.get_string('postprocess-model'),
-      thinkingLevel,
-    };
-  }
-
   private _rebuildProviderPresetMenu(): void {
     if (this._destroyed) {
       return;
     }
 
-    const legacy = this._readLegacyProviderSettings();
     const rawJson = this._settings.get_string('postprocess-provider-presets-json');
     const activeId = this._settings.get_string('postprocess-provider-preset-id');
-    const presets = ensureProviderPresets(rawJson, legacy);
+    const presets = ensureProviderPresets(rawJson);
     const active = presets.find((p) => p.id === activeId) ?? presets[0];
 
-    this._providerPresetSubMenu.label.text = `Provider: ${active?.name ?? 'Default'}`;
+    this._providerPresetSubMenu.label.text = `Provider: ${active?.name ?? 'None'}`;
     this._providerPresetSubMenu.menu.removeAll();
+
+    if (presets.length === 0) {
+      const emptyItem = new PopupMenu.PopupMenuItem('No providers configured', {
+        reactive: false,
+        can_focus: false,
+        style_class: 'transcriber-menu-empty',
+      });
+      this._providerPresetSubMenu.menu.addMenuItem(emptyItem);
+      return;
+    }
 
     for (const preset of presets) {
       const item = new PopupMenu.PopupMenuItem(preset.name);

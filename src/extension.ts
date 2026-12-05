@@ -18,9 +18,7 @@ import type {
   LanguageMode,
   PillPosition,
   PillVisualizerStyle,
-  PostProcessProvider,
   SessionState,
-  ThinkingLevel,
 } from './core/types.js';
 import { WorkerClient } from './core/workerClient.js';
 import { HotkeyManager } from './platform/hotkeys.js';
@@ -30,10 +28,10 @@ import {
   cyclePromptPreset,
   cycleProviderPreset,
   DEFAULT_BASE_URLS,
-  mergePromptPresets,
+  PostProcessError,
   PostProcessor,
+  resolveActivePromptPreset,
   resolveActiveProviderPreset,
-  type LegacyProviderSettings,
   type PostProcessConfig,
 } from './postprocess/index.js';
 import { SecretStore } from './postprocess/secrets.js';
@@ -42,20 +40,6 @@ import { FloatingPill } from './ui/pill.js';
 import { normalizePillVisualizerStyle } from './ui/visualizerEngine.js';
 
 const MAX_HELPER_THREADS = 4;
-
-function isValidProvider(value: string): value is PostProcessProvider {
-  return value === 'openai' || value === 'gemini' || value === 'anthropic';
-}
-
-function isValidThinkingLevel(value: string): value is ThinkingLevel {
-  return (
-    value === 'off' ||
-    value === 'minimal' ||
-    value === 'low' ||
-    value === 'medium' ||
-    value === 'high'
-  );
-}
 
 export default class TranscriberExtension extends Extension {
   private settings: Gio.Settings | null = null;
@@ -333,20 +317,6 @@ export default class TranscriberExtension extends Extension {
     }
   }
 
-  private readLegacyProviderSettings(): LegacyProviderSettings {
-    const settings = this.settings!;
-    const rawProvider = settings.get_string('postprocess-provider');
-    const provider: PostProcessProvider = isValidProvider(rawProvider) ? rawProvider : 'openai';
-    const rawThinking = settings.get_string('postprocess-thinking-level');
-    const thinkingLevel: ThinkingLevel = isValidThinkingLevel(rawThinking) ? rawThinking : 'off';
-    return {
-      provider,
-      baseUrl: settings.get_string('postprocess-base-url') || DEFAULT_BASE_URLS[provider],
-      model: settings.get_string('postprocess-model'),
-      thinkingLevel,
-    };
-  }
-
   private togglePostProcess(): void {
     if (!this.settings) {
       return;
@@ -378,10 +348,13 @@ export default class TranscriberExtension extends Extension {
     if (!this.settings) {
       return;
     }
-    const legacy = this.readLegacyProviderSettings();
     const rawJson = this.settings.get_string('postprocess-provider-presets-json');
     const currentId = this.settings.get_string('postprocess-provider-preset-id');
-    const nextPreset = cycleProviderPreset(rawJson, currentId, legacy);
+    const nextPreset = cycleProviderPreset(rawJson, currentId);
+    if (!nextPreset) {
+      this.showOsd('dialog-warning-symbolic', 'No LLM provider configured');
+      return;
+    }
 
     this.settings.set_string('postprocess-provider-preset-id', nextPreset.id);
     this.settings.set_string('postprocess-provider', nextPreset.provider);
@@ -469,18 +442,23 @@ export default class TranscriberExtension extends Extension {
   private async readPostProcessConfig(): Promise<PostProcessConfig> {
     const settings = this.settings!;
     const secretStore = this.secretStore!;
-    const legacy = this.readLegacyProviderSettings();
     const activeProvider = resolveActiveProviderPreset(
       settings.get_string('postprocess-provider-presets-json'),
       settings.get_string('postprocess-provider-preset-id'),
-      legacy,
     );
-    const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
+    if (!activeProvider) {
+      throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
+    }
 
-    const promptPresets = mergePromptPresets(settings.get_string('postprocess-prompts-json'));
-    const activePromptId = settings.get_string('postprocess-prompt-id');
-    const activePrompt =
-      promptPresets.find((preset) => preset.id === activePromptId) ?? promptPresets[0]!;
+    const activePrompt = resolveActivePromptPreset(
+      settings.get_string('postprocess-prompts-json'),
+      settings.get_string('postprocess-prompt-id'),
+    );
+    if (!activePrompt) {
+      throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+    }
+
+    const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
 
     return {
       provider: activeProvider.provider,
