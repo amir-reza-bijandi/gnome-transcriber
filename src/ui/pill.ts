@@ -156,7 +156,7 @@ export class FloatingPill {
     });
 
     this.pillBox = new St.BoxLayout({
-      style_class: 'osd-window transcriber-pill',
+      style_class: 'popup-menu-content transcriber-pill',
       vertical: false,
       reactive: false,
       can_focus: false,
@@ -255,7 +255,7 @@ export class FloatingPill {
     this.pillBox.add_child(this.contentSlot);
 
     this.closeButton = new St.Button({
-      style_class: 'transcriber-pill-close',
+      style_class: 'icon-button transcriber-pill-close',
       reactive: true,
       can_focus: false,
       y_align: Clutter.ActorAlign.CENTER,
@@ -281,7 +281,7 @@ export class FloatingPill {
     this.container.add_child(this.pillBox);
 
     this.previewBox = new St.BoxLayout({
-      style_class: 'osd-window transcriber-preview-card',
+      style_class: 'popup-menu-content transcriber-preview-card',
       vertical: false,
       x_align: Clutter.ActorAlign.CENTER,
       visible: false,

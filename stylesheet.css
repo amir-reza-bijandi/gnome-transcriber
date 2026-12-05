@@ -4,7 +4,6 @@
 
 .transcriber-pill {
   width: 204px;
-  height: 40px;
   border-radius: 999px;
   padding: 8px 8px 8px 16px;
   margin: 0;
@@ -52,20 +51,12 @@
   border-radius: 999px;
   width: 24px;
   height: 24px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   margin-left: 4px;
-  background-color: rgba(255, 255, 255, 0.1);
-  color: inherit;
   opacity: 1;
   transition-duration: 120ms;
-}
-
-.transcriber-pill-close:hover {
-  background-color: rgba(255, 255, 255, 0.18);
-}
-
-.transcriber-pill-close:active {
-  background-color: rgba(255, 255, 255, 0.28);
 }
 
 .transcriber-pill-close StIcon {
@@ -77,11 +68,13 @@
   padding: 10px 14px;
   margin: 0;
   max-width: 480px;
+  font-weight: normal;
 }
 
 .transcriber-pill-preview {
   max-width: 452px;
   font-size: 13px;
+  font-weight: normal;
 }
 
 .transcriber-pill-preview-rtl {
