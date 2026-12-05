@@ -86,11 +86,12 @@
 }
 
 .transcriber-panel-pp-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background-color: -st-accent-color;
-  margin-left: 3px;
+  margin-top: 0;
+  margin-right: 3px;
 }
 
 .transcriber-panel-recording-time {

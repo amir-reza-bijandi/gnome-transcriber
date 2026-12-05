@@ -168,6 +168,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _onCopyHistoryEntry?: (entry: HistoryEntry) => void;
 
   private readonly _panelBox: St.BoxLayout;
+  private readonly _iconStack: St.Widget;
   private readonly _icon: St.Icon;
   private readonly _postProcessDot: St.Widget;
   private readonly _spinner: Animation.Spinner;
@@ -214,18 +215,29 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       y_align: Clutter.ActorAlign.CENTER,
     });
 
+    this._iconStack = new St.Widget({
+      layout_manager: new Clutter.BinLayout(),
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     this._icon = new St.Icon({
       icon_name: 'audio-input-microphone-symbolic',
       style_class: 'system-status-icon transcriber-panel-icon',
+      x_align: Clutter.ActorAlign.CENTER,
+      y_align: Clutter.ActorAlign.CENTER,
     });
-    this._panelBox.add_child(this._icon);
+    this._iconStack.add_child(this._icon);
 
     this._postProcessDot = new St.Widget({
       style_class: 'transcriber-panel-pp-dot',
-      y_align: Clutter.ActorAlign.CENTER,
+      x_expand: true,
+      y_expand: true,
+      x_align: Clutter.ActorAlign.END,
+      y_align: Clutter.ActorAlign.START,
       visible: false,
     });
-    this._panelBox.add_child(this._postProcessDot);
+    this._iconStack.add_child(this._postProcessDot);
+    this._panelBox.add_child(this._iconStack);
 
     this._spinner = new Animation.Spinner(16, {
       animate: false,
@@ -386,7 +398,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     if (state === 'RECORDING') {
       this.add_style_class_name('screen-recording-indicator');
       this._spinner.stop();
-      this._icon.hide();
+      this._iconStack.hide();
       this._recordingPill.show();
       this._startRecordingTimer();
       if (this.menu instanceof PopupMenu.PopupMenu && this.menu.isOpen) {
@@ -396,14 +408,14 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this.remove_style_class_name('screen-recording-indicator');
       this._stopRecordingTimer();
       this._recordingPill.hide();
-      this._icon.hide();
+      this._iconStack.hide();
       this._spinner.play();
     } else {
       this.remove_style_class_name('screen-recording-indicator');
       this._stopRecordingTimer();
       this._recordingPill.hide();
       this._spinner.stop();
-      this._icon.show();
+      this._iconStack.show();
     }
 
     switch (state) {
