@@ -187,6 +187,13 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     });
     this._idleBox.add_child(this._icon);
 
+    this._badgeSeparator = new St.Bin({
+      style_class: 'transcriber-panel-separator',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._idleBox.add_child(this._badgeSeparator);
+
     this._setupBadge = new St.Icon({
       icon_name: 'dialog-warning-symbolic',
       style_class: 'system-status-icon transcriber-panel-badge',
@@ -194,13 +201,6 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       visible: false,
     });
     this._idleBox.add_child(this._setupBadge);
-
-    this._badgeSeparator = new St.Bin({
-      style_class: 'transcriber-panel-separator',
-      y_align: Clutter.ActorAlign.CENTER,
-      visible: false,
-    });
-    this._idleBox.add_child(this._badgeSeparator);
 
     this._refineBadge = new St.Icon({
       icon_name: 'document-edit-symbolic',
@@ -414,11 +414,12 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     }
 
     this._syncShortcutHint();
-    this._syncPostProcessIndicator();
+    this._syncPanelBadges();
   }
 
   setSetupRequired(required: boolean): void {
     this._setupBadge.visible = required;
+    this._syncPanelBadges();
     this.accessible_name = required ? 'Transcriber, setup required' : 'Transcriber';
     this._prefsItem.label.text = required ? 'Finish Setup…' : 'Preferences…';
   }
@@ -526,7 +527,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     } finally {
       this._syncingPostProcess = false;
     }
-    this._syncPostProcessIndicator();
+    this._syncPanelBadges();
   }
 
   private _syncTranslateSwitch(): void {
@@ -540,10 +541,10 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     } finally {
       this._syncingTranslate = false;
     }
-    this._syncPostProcessIndicator();
+    this._syncPanelBadges();
   }
 
-  private _syncPostProcessIndicator(): void {
+  private _syncPanelBadges(): void {
     if (this._destroyed) {
       return;
     }
@@ -553,7 +554,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
 
     this._refineBadge.visible = refineEnabled;
     this._translateBadge.visible = translateEnabled;
-    this._badgeSeparator.visible = refineEnabled || translateEnabled;
+    this._badgeSeparator.visible = this._setupBadge.visible || refineEnabled || translateEnabled;
   }
 
   private _rebuildHistorySection(): void {
