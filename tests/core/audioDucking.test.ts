@@ -7,6 +7,7 @@ import {
   START_CUE_DUCK_DELAY_MS,
   clampDuckVolumePercent,
   easeInOutCubic,
+  shouldDuckStream,
 } from '../../src/core/audioDucking.js';
 
 const MAX_NORM = 65536;
@@ -172,5 +173,26 @@ describe('audioDucking', () => {
 
     sm.step(125, midUp);
     expect(sm.isRestoring()).toBe(false);
+  });
+
+  it('filters out event streams, GNOME Shell, and muted streams from per-stream ducking', () => {
+    expect(
+      shouldDuckStream({ isEventStream: false, applicationId: 'firefox', isMuted: false }),
+    ).toBe(true);
+    expect(shouldDuckStream({ isEventStream: false, applicationId: null, isMuted: false })).toBe(
+      true,
+    );
+    expect(
+      shouldDuckStream({ isEventStream: true, applicationId: 'org.gnome.Shell', isMuted: false }),
+    ).toBe(false);
+    expect(
+      shouldDuckStream({ isEventStream: false, applicationId: 'org.gnome.Shell', isMuted: false }),
+    ).toBe(false);
+    expect(shouldDuckStream({ isEventStream: true, applicationId: null, isMuted: false })).toBe(
+      false,
+    );
+    expect(
+      shouldDuckStream({ isEventStream: false, applicationId: 'spotify', isMuted: true }),
+    ).toBe(false);
   });
 });

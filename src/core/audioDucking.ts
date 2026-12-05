@@ -12,6 +12,22 @@ export const DEFAULT_DUCK_VOLUME_PERCENT = 15;
 
 export type DuckingPhase = 'idle' | 'fading_down' | 'ducked' | 'fading_up';
 
+export interface DuckableStreamInfo {
+  readonly isEventStream: boolean;
+  readonly applicationId: string | null;
+  readonly isMuted: boolean;
+}
+
+export function shouldDuckStream(stream: DuckableStreamInfo): boolean {
+  if (stream.isEventStream || stream.isMuted) {
+    return false;
+  }
+  if (stream.applicationId === 'org.gnome.Shell') {
+    return false;
+  }
+  return true;
+}
+
 export function clampDuckVolumePercent(percent: number): number {
   if (!Number.isFinite(percent)) {
     return DEFAULT_DUCK_VOLUME_PERCENT;

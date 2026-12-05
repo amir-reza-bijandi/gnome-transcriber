@@ -2,7 +2,6 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { START_CUE_DUCK_DELAY_MS } from './core/audioDucking.js';
 import type { ModelDownloader } from './core/downloader.js';
 import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
@@ -238,17 +237,14 @@ export default class TranscriberExtension extends Extension {
     const soundCuesEnabled = settings.get_boolean('sound-cues-enabled');
 
     if (state === 'RECORDING') {
-      let playedStartCue = false;
       if (soundCuesEnabled) {
-        playedStartCue =
-          this.soundPlayer?.play(
-            settings.get_string('sound-cue-start'),
-            'Dictation recording started',
-          ) ?? false;
+        this.soundPlayer?.play(
+          settings.get_string('sound-cue-start'),
+          'Dictation recording started',
+        );
       }
       if (settings.get_boolean('audio-ducking-enabled')) {
-        const targetPercent = settings.get_int('audio-ducking-volume');
-        this.audioDucker?.duck(targetPercent, playedStartCue ? START_CUE_DUCK_DELAY_MS : 0);
+        this.audioDucker?.duck(settings.get_int('audio-ducking-volume'));
       }
       return;
     }
@@ -256,26 +252,16 @@ export default class TranscriberExtension extends Extension {
     if (previousState === 'RECORDING') {
       this.audioDucker?.restore();
       if (state === 'TRANSCRIBING' && soundCuesEnabled) {
-        const stopCue = settings.get_string('sound-cue-stop');
-        this.playCueAfterRestore(stopCue, 'Dictation recording stopped');
+        this.soundPlayer?.play(
+          settings.get_string('sound-cue-stop'),
+          'Dictation recording stopped',
+        );
       }
       return;
     }
 
     if (previousState === 'OUTPUTTING' && state === 'IDLE' && soundCuesEnabled) {
-      const completeCue = settings.get_string('sound-cue-complete');
-      this.playCueAfterRestore(completeCue, 'Dictation completed');
-    }
-  }
-
-  private playCueAfterRestore(settingValue: string, description: string): void {
-    const play = (): void => {
-      this.soundPlayer?.play(settingValue, description);
-    };
-    if (this.audioDucker) {
-      this.audioDucker.whenRestored(play);
-    } else {
-      play();
+      this.soundPlayer?.play(settings.get_string('sound-cue-complete'), 'Dictation completed');
     }
   }
 
