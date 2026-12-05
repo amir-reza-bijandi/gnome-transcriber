@@ -305,11 +305,11 @@ function drawDotMatrix(
 ): void {
   const cols = VISUALIZER_BAR_COUNT;
   const rows = DOT_MATRIX_ROWS;
-  const padX = 3;
-  const padY = 2.5;
-  const stepX = cols > 1 ? (width - padX * 2) / (cols - 1) : 0;
-  const stepY = rows > 1 ? (height - padY * 2) / (rows - 1) : 0;
-  const baseRadius = Math.min(1.55, Math.min(stepX, stepY) * 0.34);
+  const padX = Math.min(3, width / 4);
+  const padY = Math.min(2.5, height / 4);
+  const stepX = cols > 1 ? Math.max(0, (width - padX * 2) / (cols - 1)) : 0;
+  const stepY = rows > 1 ? Math.max(0, (height - padY * 2) / (rows - 1)) : 0;
+  const baseRadius = Math.max(0.1, Math.min(1.55, Math.min(stepX, stepY) * 0.34));
 
   for (let c = 0; c < cols; c++) {
     const x = padX + c * stepX;

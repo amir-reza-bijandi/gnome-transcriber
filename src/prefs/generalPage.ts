@@ -383,7 +383,10 @@ function drawPreviewPillBackdrop(cr: CairoContextLike, width: number, height: nu
   const inset = 0.5;
   const w = width - inset * 2;
   const h = height - inset * 2;
-  const r = h / 2;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    return;
+  }
+  const r = Math.min(h / 2, w / 2);
 
   cr.newPath();
   cr.arc(inset + w - r, inset + r, r, -Math.PI / 2, Math.PI / 2);
@@ -461,6 +464,9 @@ function createVisualizerPreviewRow(
   };
 
   previewArea.set_draw_func((_area, cr, width, height) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      return;
+    }
     const cairo = cr as unknown as CairoContextLike & {
       translate: (tx: number, ty: number) => void;
     };

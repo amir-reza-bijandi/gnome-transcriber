@@ -181,8 +181,6 @@ export class FloatingPill {
 
     this.visualizerArea = new St.DrawingArea({
       style_class: 'transcriber-pill-visualizer',
-      width: VISUALIZER_WIDTH,
-      height: VISUALIZER_HEIGHT,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this.repaintId = this.visualizerArea.connect('repaint', (area: St.DrawingArea) => {
@@ -190,16 +188,28 @@ export class FloatingPill {
         return;
       }
       const [width, height] = area.get_surface_size();
-      const cr = area.get_context() as unknown as CairoContextLike & { $dispose?: () => void };
+      const cr = area.get_context() as unknown as CairoContextLike & {
+        scale: (sx: number, sy: number) => void;
+        $dispose?: () => void;
+      };
       try {
-        drawVisualizer(
-          cr,
-          width,
-          height,
-          this.visualizerStyle,
-          this.visualizerEngine.getSnapshot(),
-          this.readAccentColor(area),
-        );
+        if (width <= 0 || height <= 0) {
+          return;
+        }
+        cr.save();
+        try {
+          cr.scale(width / VISUALIZER_WIDTH, height / VISUALIZER_HEIGHT);
+          drawVisualizer(
+            cr,
+            VISUALIZER_WIDTH,
+            VISUALIZER_HEIGHT,
+            this.visualizerStyle,
+            this.visualizerEngine.getSnapshot(),
+            this.readAccentColor(area),
+          );
+        } finally {
+          cr.restore();
+        }
       } finally {
         cr.$dispose?.();
       }

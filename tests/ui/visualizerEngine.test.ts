@@ -202,4 +202,23 @@ describe('drawVisualizer', () => {
 
     expect(calls).toHaveLength(0);
   });
+
+  it('never passes negative arc radii on tiny positive canvas allocations', () => {
+    const engine = new VisualizerEngine();
+    engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.8));
+    engine.step(0.05);
+    const snap = engine.getSnapshot();
+
+    for (const option of PILL_VISUALIZER_STYLES) {
+      const { cr, calls } = createMockCairo();
+      drawVisualizer(cr, 4, 4, option.value, snap, ACCENT);
+
+      for (const call of calls) {
+        if (call.op === 'arc') {
+          const radius = call.args[2] ?? -1;
+          expect(radius, `non-negative arc radius for ${option.value}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
 });
