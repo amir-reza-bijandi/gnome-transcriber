@@ -32,6 +32,7 @@ const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
+const OVERLAY_SPACING_PX = 8;
 const STAGE_SWITCH_DURATION_MS = 140;
 const STAGE_SLIDE_OFFSET_PX = 6;
 
@@ -121,6 +122,7 @@ export class FloatingPill {
   private lastCommitted = '';
   private lastDraft = '';
   private isShowing = false;
+  private isPreviewHiding = false;
   private activeLeadingActor: Clutter.Actor | null = null;
   private activeContentActor: Clutter.Actor | null = null;
   private activeStatusIndex: 0 | 1 = 0;
@@ -339,7 +341,7 @@ export class FloatingPill {
         this.spinner.play();
         this.transitionSlotActor('leading', this.spinner, shouldAnimateStage);
         this.stopAnimationLoop();
-        this.previewBox.hide();
+        this.hidePreviewCard(shouldAnimateStage);
         this.showStatusText(message?.trim() || 'Transcribing', shouldAnimateStage);
         this.closeButton.show();
         break;
@@ -349,7 +351,7 @@ export class FloatingPill {
         this.spinner.play();
         this.transitionSlotActor('leading', this.spinner, shouldAnimateStage);
         this.stopAnimationLoop();
-        this.previewBox.hide();
+        this.hidePreviewCard(shouldAnimateStage);
         this.showStatusText(message?.trim() || 'Refining', shouldAnimateStage);
         this.closeButton.show();
         break;
@@ -492,8 +494,15 @@ export class FloatingPill {
       this.previewLabel.add_style_class_name('transcriber-pill-preview-ltr');
     }
 
+    const wasHiding = this.isPreviewHiding;
     const wasVisible = this.previewBox.visible;
     const prevY = this.container.y;
+
+    if (wasHiding) {
+      this.isPreviewHiding = false;
+      this.previewBox.remove_all_transitions();
+      this.pillBox.remove_all_transitions();
+    }
 
     this.previewLabel.clutter_text.set_markup(markup);
     this.previewBox.show();
@@ -502,7 +511,23 @@ export class FloatingPill {
       this.reposition();
       const deltaY = prevY - this.container.y;
 
-      if (!wasVisible) {
+      if (wasHiding) {
+        if (deltaY !== 0) {
+          this.pillBox.translation_y += deltaY;
+          this.previewBox.translation_y += deltaY;
+        }
+        this.pillBox.ease({
+          translationY: 0,
+          duration: OVERLAY_SHOW_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+        this.previewBox.ease({
+          opacity: 255,
+          translationY: 0,
+          duration: OVERLAY_SHOW_DURATION_MS,
+          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+      } else if (!wasVisible) {
         if (deltaY !== 0) {
           this.pillBox.remove_all_transitions();
           this.pillBox.translation_y = deltaY;
@@ -541,29 +566,74 @@ export class FloatingPill {
     }
   }
 
-  private hidePreviewCard(): void {
-    const prevY = this.container.y;
-    this.previewBox.remove_all_transitions();
-    this.previewBox.opacity = 255;
-    this.previewBox.translation_y = 0;
-    this.previewBox.hide();
+  private hidePreviewCard(animate = true): void {
+    if (!this.previewBox.visible) {
+      this.isPreviewHiding = false;
+      return;
+    }
 
-    if (this.container.visible) {
-      this.reposition();
-      const deltaY = prevY - this.container.y;
-      if (deltaY !== 0) {
-        this.pillBox.remove_all_transitions();
-        this.pillBox.translation_y = deltaY;
-        this.pillBox.ease({
-          translationY: 0,
-          duration: OVERLAY_HIDE_DURATION_MS,
-          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
+    if (!animate || !this.container.visible || !this.isShowing) {
+      this.isPreviewHiding = false;
+      this.previewBox.remove_all_transitions();
+      this.previewBox.opacity = 255;
+      this.previewBox.translation_y = 0;
+      this.previewBox.hide();
+      this.pillBox.remove_all_transitions();
+      this.pillBox.translation_y = 0;
+      if (this.container.visible) {
+        this.reposition();
       }
+      return;
+    }
+
+    if (this.isPreviewHiding) {
+      return;
+    }
+
+    this.isPreviewHiding = true;
+    const slideOutY = this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX;
+
+    let settleDeltaY = 0;
+    if (this.position === 'bottom') {
+      const monitor = Main.layoutManager.primaryMonitor;
+      const [, previewNatH] = this.previewBox.get_preferred_height(monitor ? monitor.width : -1);
+      settleDeltaY = Math.round(previewNatH + OVERLAY_SPACING_PX);
+    }
+
+    this.previewBox.remove_all_transitions();
+    this.previewBox.ease({
+      opacity: 0,
+      translationY: slideOutY,
+      duration: OVERLAY_HIDE_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onComplete: () => {
+        if (this.destroyed || !this.isPreviewHiding) {
+          return;
+        }
+        this.isPreviewHiding = false;
+        this.previewBox.hide();
+        this.previewBox.opacity = 255;
+        this.previewBox.translation_y = 0;
+        this.pillBox.remove_all_transitions();
+        this.pillBox.translation_y = 0;
+        if (this.container.visible) {
+          this.reposition();
+        }
+      },
+    });
+
+    if (settleDeltaY > 0) {
+      this.pillBox.remove_all_transitions();
+      this.pillBox.ease({
+        translationY: settleDeltaY,
+        duration: OVERLAY_HIDE_DURATION_MS,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      });
     }
   }
 
   private clearLivePreview(): void {
+    this.isPreviewHiding = false;
     this.lastCommitted = '';
     this.lastDraft = '';
     this.previewLabel.clutter_text.set_markup('');
