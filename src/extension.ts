@@ -25,6 +25,7 @@ import { HotkeyManager } from './platform/hotkeys.js';
 import { WaylandOutputSink } from './platform/output.js';
 import { GjsHttpClient } from './postprocess/gjsHttpClient.js';
 import {
+  buildComposedInstructions,
   cyclePromptPreset,
   cycleProviderPreset,
   DEFAULT_BASE_URLS,
@@ -32,6 +33,7 @@ import {
   PostProcessor,
   resolveActivePromptPreset,
   resolveActiveProviderPreset,
+  resolveTranslationLanguage,
   type PostProcessConfig,
 } from './postprocess/index.js';
 import { SecretStore } from './postprocess/secrets.js';
@@ -132,6 +134,9 @@ export default class TranscriberExtension extends Extension {
       },
       onTogglePostProcess: () => {
         this.togglePostProcess();
+      },
+      onToggleTranslate: () => {
+        this.toggleTranslate();
       },
       onCyclePreset: () => {
         this.cyclePostProcessPreset();
@@ -324,8 +329,23 @@ export default class TranscriberExtension extends Extension {
     const nextEnabled = !this.settings.get_boolean('postprocess-enabled');
     this.settings.set_boolean('postprocess-enabled', nextEnabled);
     this.showOsd(
-      nextEnabled ? 'document-edit-symbolic' : 'action-unavailable-symbolic',
-      nextEnabled ? 'Post-Processing: On' : 'Post-Processing: Off',
+      nextEnabled ? 'star-new-symbolic' : 'action-unavailable-symbolic',
+      nextEnabled ? 'Refining: On' : 'Refining: Off',
+    );
+  }
+
+  private toggleTranslate(): void {
+    if (!this.settings) {
+      return;
+    }
+    const nextEnabled = !this.settings.get_boolean('postprocess-translate-enabled');
+    this.settings.set_boolean('postprocess-translate-enabled', nextEnabled);
+    const targetLanguage = resolveTranslationLanguage(
+      this.settings.get_string('postprocess-translate-language'),
+    );
+    this.showOsd(
+      nextEnabled ? 'preferences-desktop-locale-symbolic' : 'action-unavailable-symbolic',
+      nextEnabled ? `Translation (${targetLanguage}): On` : 'Translation: Off',
     );
   }
 
@@ -434,7 +454,9 @@ export default class TranscriberExtension extends Extension {
       activeLanguagePack: settings.get_string('active-language-pack'),
       installedLanguagePacks: this.getInstalledPacks(),
       vadInstalled: Boolean(this.downloader?.isVadInstalled()),
-      postProcessEnabled: settings.get_boolean('postprocess-enabled'),
+      postProcessEnabled:
+        settings.get_boolean('postprocess-enabled') ||
+        settings.get_boolean('postprocess-translate-enabled'),
       postProcessFallbackToRaw: settings.get_boolean('postprocess-fallback-raw'),
     };
   }
@@ -450,15 +472,34 @@ export default class TranscriberExtension extends Extension {
       throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
     }
 
-    const activePrompt = resolveActivePromptPreset(
-      settings.get_string('postprocess-prompts-json'),
-      settings.get_string('postprocess-prompt-id'),
+    const refineEnabled = settings.get_boolean('postprocess-enabled');
+    const translateEnabled = settings.get_boolean('postprocess-translate-enabled');
+    const targetLanguage = resolveTranslationLanguage(
+      settings.get_string('postprocess-translate-language'),
     );
-    if (!activePrompt) {
-      throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+    const effectiveRefine = refineEnabled || !translateEnabled;
+
+    let refinePrompt = '';
+    let promptPresetName: string | undefined;
+    if (effectiveRefine) {
+      const activePrompt = resolveActivePromptPreset(
+        settings.get_string('postprocess-prompts-json'),
+        settings.get_string('postprocess-prompt-id'),
+      );
+      if (!activePrompt) {
+        throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+      }
+      refinePrompt = activePrompt.prompt;
+      promptPresetName = activePrompt.name;
     }
 
     const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
+    const systemPrompt = buildComposedInstructions({
+      refineEnabled: effectiveRefine,
+      refinePrompt,
+      translateEnabled,
+      targetLanguage,
+    });
 
     return {
       provider: activeProvider.provider,
@@ -466,10 +507,11 @@ export default class TranscriberExtension extends Extension {
       apiKey,
       model: activeProvider.model,
       thinkingLevel: activeProvider.thinkingLevel,
-      systemPrompt: activePrompt.prompt,
+      systemPrompt,
       timeoutSec: settings.get_int('postprocess-timeout-sec'),
       providerPresetName: activeProvider.name,
-      promptPresetName: activePrompt.name,
+      ...(promptPresetName ? { promptPresetName } : {}),
+      ...(translateEnabled ? { translatedTo: targetLanguage } : {}),
     };
   }
 }

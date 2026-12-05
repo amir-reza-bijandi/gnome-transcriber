@@ -11,6 +11,7 @@ export { HoldGuard, type HoldGuardOptions, type HoldTimerAdapter } from './holdG
 
 const RECORD_HOTKEY = 'record-hotkey';
 const TOGGLE_POSTPROCESS_HOTKEY = 'toggle-postprocess-hotkey';
+const TOGGLE_TRANSLATE_HOTKEY = 'toggle-translate-hotkey';
 const CYCLE_PRESET_HOTKEY = 'cycle-preset-hotkey';
 const CYCLE_PROVIDER_PRESET_HOTKEY = 'cycle-provider-preset-hotkey';
 const CANCEL_HOTKEY = 'cancel-hotkey';
@@ -22,6 +23,7 @@ export interface HotkeyManagerOptions {
   onStopRecording: () => void;
   onCancel: () => void;
   onTogglePostProcess?: () => void;
+  onToggleTranslate?: () => void;
   onCyclePreset?: () => void;
   onCycleProviderPreset?: () => void;
 }
@@ -49,6 +51,7 @@ export class HotkeyManager {
   private readonly onStopRecording: () => void;
   private readonly onCancel: () => void;
   private readonly onTogglePostProcess?: () => void;
+  private readonly onToggleTranslate?: () => void;
   private readonly onCyclePreset?: () => void;
   private readonly onCycleProviderPreset?: () => void;
   private readonly holdGuard: HoldGuard;
@@ -68,6 +71,7 @@ export class HotkeyManager {
     this.onStopRecording = options.onStopRecording;
     this.onCancel = options.onCancel;
     this.onTogglePostProcess = options.onTogglePostProcess;
+    this.onToggleTranslate = options.onToggleTranslate;
     this.onCyclePreset = options.onCyclePreset;
     this.onCycleProviderPreset = options.onCycleProviderPreset;
 
@@ -97,6 +101,10 @@ export class HotkeyManager {
 
     Main.wm.addKeybinding(TOGGLE_POSTPROCESS_HOTKEY, this.settings, flags, modes, () => {
       this.onTogglePostProcess?.();
+    });
+
+    Main.wm.addKeybinding(TOGGLE_TRANSLATE_HOTKEY, this.settings, flags, modes, () => {
+      this.onToggleTranslate?.();
     });
 
     Main.wm.addKeybinding(CYCLE_PRESET_HOTKEY, this.settings, flags, modes, () => {
@@ -140,6 +148,7 @@ export class HotkeyManager {
       this.enabled = false;
       Main.wm.removeKeybinding(RECORD_HOTKEY);
       Main.wm.removeKeybinding(TOGGLE_POSTPROCESS_HOTKEY);
+      Main.wm.removeKeybinding(TOGGLE_TRANSLATE_HOTKEY);
       Main.wm.removeKeybinding(CYCLE_PRESET_HOTKEY);
       Main.wm.removeKeybinding(CYCLE_PROVIDER_PRESET_HOTKEY);
     }

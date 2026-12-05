@@ -629,7 +629,16 @@ export function buildGeneralPage(
     createShortcutRow(
       settings,
       'toggle-postprocess-hotkey',
-      'Toggle Post-Processing',
+      'Toggle Refining',
+      undefined,
+      registerCleanup,
+    ),
+  );
+  shortcutsGroup.add(
+    createShortcutRow(
+      settings,
+      'toggle-translate-hotkey',
+      'Toggle Translation',
       undefined,
       registerCleanup,
     ),
