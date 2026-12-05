@@ -231,6 +231,7 @@ export function buildPostProcessPage(
   });
   let addProviderAttached = false;
   const providerDynamicRows: Adw.ActionRow[] = [];
+  let providerRadioAnchor: Gtk.CheckButton | null = null;
 
   const withProviderWrite = (fn: () => void): void => {
     writingProviderSettings = true;
@@ -349,7 +350,9 @@ export function buildPostProcessPage(
         }
       }
 
-      let firstRadio: Gtk.CheckButton | null = null;
+      // Use a hidden anchor CheckButton so even a single item renders as a
+      // non-uncheckable radio button rather than a toggleable checkbox.
+      providerRadioAnchor = new Gtk.CheckButton();
 
       presets.forEach((preset, index) => {
         const state = providerTestStates.get(preset.id);
@@ -364,11 +367,7 @@ export function buildPostProcessPage(
           active: preset.id === activeId,
           valign: Gtk.Align.CENTER,
         });
-        if (firstRadio === null) {
-          firstRadio = radio;
-        } else {
-          radio.set_group(firstRadio);
-        }
+        radio.set_group(providerRadioAnchor);
         radio.connect('toggled', () => {
           if (rebuildingProviders || !radio.get_active()) {
             return;
@@ -603,6 +602,7 @@ export function buildPostProcessPage(
   });
   let addPromptAttached = false;
   const promptDynamicRows: Adw.ActionRow[] = [];
+  let promptRadioAnchor: Gtk.CheckButton | null = null;
 
   const withPromptWrite = (fn: () => void): void => {
     writingPromptSettings = true;
@@ -635,7 +635,9 @@ export function buildPostProcessPage(
       );
       const activeId = active?.id ?? '';
 
-      let firstRadio: Gtk.CheckButton | null = null;
+      // Use a hidden anchor CheckButton so even a single item renders as a
+      // non-uncheckable radio button rather than a toggleable checkbox.
+      promptRadioAnchor = new Gtk.CheckButton();
 
       presets.forEach((preset, index) => {
         const row = new Adw.ActionRow({
@@ -650,11 +652,7 @@ export function buildPostProcessPage(
           active: preset.id === activeId,
           valign: Gtk.Align.CENTER,
         });
-        if (firstRadio === null) {
-          firstRadio = radio;
-        } else {
-          radio.set_group(firstRadio);
-        }
+        radio.set_group(promptRadioAnchor);
         radio.connect('toggled', () => {
           if (rebuildingPrompts || !radio.get_active()) {
             return;
