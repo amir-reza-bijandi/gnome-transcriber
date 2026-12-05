@@ -4,6 +4,11 @@ import { buildGeminiRequest, buildGeminiThinkingConfig, parseGeminiResponse } fr
 import { buildListModelsRequest, parseListModelsResponse } from './models.js';
 import { buildOpenAiRequest, parseOpenAiResponse } from './openai.js';
 import {
+  buildPostProcessSystemPrompt,
+  formatTranscriptionUserMessage,
+  stripTranscriptionWrapper,
+} from './promptFraming.js';
+import {
   addCustomPreset,
   cyclePromptPreset,
   deleteCustomPreset,
@@ -53,6 +58,7 @@ export {
   buildGeminiThinkingConfig,
   buildListModelsRequest,
   buildOpenAiRequest,
+  buildPostProcessSystemPrompt,
   cyclePromptPreset,
   cycleProviderPreset,
   DEFAULT_BASE_URLS,
@@ -61,6 +67,7 @@ export {
   deleteProviderPreset,
   ensureProviderPresets,
   filterModels,
+  formatTranscriptionUserMessage,
   mergePromptPresets,
   normalizeBaseUrl,
   parseAnthropicResponse,
@@ -74,6 +81,7 @@ export {
   renameProviderPreset,
   resolveActiveProviderPreset,
   resolveActiveSystemPrompt,
+  stripTranscriptionWrapper,
   updatePresetPrompt,
   updateProviderPreset,
   type HttpClient,
@@ -262,7 +270,7 @@ function parseProviderSseResponse(provider: PostProcessProvider, body: string): 
     return null;
   }
 
-  const trimmed = combined.trim();
+  const trimmed = stripTranscriptionWrapper(combined);
   if (trimmed.length === 0) {
     throw new PostProcessError('Provider returned empty text', { code: 'empty_response' });
   }
@@ -426,7 +434,7 @@ export class PostProcessor {
         'Hello world',
         {
           ...config,
-          systemPrompt: config.systemPrompt.trim() || 'Reply with OK.',
+          systemPrompt: config.systemPrompt.trim() || 'Return the transcription as-is.',
         },
         cancellable,
       );

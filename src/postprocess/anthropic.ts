@@ -1,4 +1,9 @@
 import {
+  buildPostProcessSystemPrompt,
+  formatTranscriptionUserMessage,
+  stripTranscriptionWrapper,
+} from './promptFraming.js';
+import {
   normalizeBaseUrl,
   PostProcessError,
   type HttpRequest,
@@ -32,14 +37,10 @@ export function buildAnthropicRequest(cfg: PostProcessConfig, text: string): Htt
   const body: Record<string, unknown> = {
     model: cfg.model,
     max_tokens: BASE_MAX_TOKENS,
-    messages: [{ role: 'user', content: text }],
+    system: buildPostProcessSystemPrompt(cfg.systemPrompt),
+    messages: [{ role: 'user', content: formatTranscriptionUserMessage(text) }],
     stream: false,
   };
-
-  const systemPrompt = cfg.systemPrompt.trim();
-  if (systemPrompt.length > 0) {
-    body['system'] = systemPrompt;
-  }
 
   if (cfg.thinkingLevel !== 'off') {
     const budgetTokens = ANTHROPIC_THINKING_BUDGETS[cfg.thinkingLevel];
@@ -70,18 +71,19 @@ export function parseAnthropicResponse(json: unknown): string {
     });
   }
 
-  const text = content
-    .map((block) => {
-      if (typeof block === 'object' && block !== null) {
-        const record = block as { type?: unknown; text?: unknown };
-        if (record.type === 'text' && typeof record.text === 'string') {
-          return record.text;
+  const text = stripTranscriptionWrapper(
+    content
+      .map((block) => {
+        if (typeof block === 'object' && block !== null) {
+          const record = block as { type?: unknown; text?: unknown };
+          if (record.type === 'text' && typeof record.text === 'string') {
+            return record.text;
+          }
         }
-      }
-      return '';
-    })
-    .join('')
-    .trim();
+        return '';
+      })
+      .join(''),
+  );
 
   if (text.length === 0) {
     throw new PostProcessError('Anthropic returned empty text', { code: 'empty_response' });

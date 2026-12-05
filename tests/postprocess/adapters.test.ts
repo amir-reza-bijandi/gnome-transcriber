@@ -3,12 +3,15 @@ import {
   buildAnthropicRequest,
   buildGeminiRequest,
   buildOpenAiRequest,
+  buildPostProcessSystemPrompt,
   DEFAULT_PROMPT_PRESETS,
+  formatTranscriptionUserMessage,
   parseAnthropicResponse,
   parseGeminiResponse,
   parseOpenAiResponse,
   PostProcessError,
   PostProcessor,
+  stripTranscriptionWrapper,
   type HttpClient,
   type PostProcessConfig,
 } from '../../src/postprocess/index.js';
@@ -35,7 +38,32 @@ describe('DEFAULT_PROMPT_PRESETS', () => {
     for (const preset of DEFAULT_PROMPT_PRESETS) {
       expect(preset.prompt.trim().length).toBeGreaterThan(20);
       expect(preset.builtIn).toBe(true);
+      expect(preset.prompt.toLowerCase()).toContain('never answer questions');
     }
+  });
+});
+
+describe('prompt framing', () => {
+  it('wraps raw transcription in <transcription> tags and prepends anti-answering guard', () => {
+    const system = buildPostProcessSystemPrompt('Clean up the dictated text.');
+    expect(system).toContain('NOT a conversational assistant');
+    expect(system).toContain('never answer questions');
+    expect(system).toContain('Clean up the dictated text.');
+
+    const guardOnly = buildPostProcessSystemPrompt('   ');
+    expect(guardOnly).toContain('NOT a conversational assistant');
+    expect(guardOnly).not.toContain('Instructions:');
+
+    expect(formatTranscriptionUserMessage('Does this follow Adwaita?')).toBe(
+      '<transcription>\nDoes this follow Adwaita?\n</transcription>',
+    );
+  });
+
+  it('strips accidental outer <transcription> tags from model output', () => {
+    expect(stripTranscriptionWrapper('<transcription>\nCleaned question?\n</transcription>')).toBe(
+      'Cleaned question?',
+    );
+    expect(stripTranscriptionWrapper('  Plain cleaned text.  ')).toBe('Plain cleaned text.');
   });
 });
 
@@ -50,8 +78,8 @@ describe('OpenAI adapter', () => {
     expect(req.body['stream']).toBe(false);
     expect(req.body['model']).toBe('gpt-4o-mini');
     expect(req.body['messages']).toEqual([
-      { role: 'system', content: 'Clean up the dictated text.' },
-      { role: 'user', content: 'hello world' },
+      { role: 'system', content: buildPostProcessSystemPrompt('Clean up the dictated text.') },
+      { role: 'user', content: formatTranscriptionUserMessage('hello world') },
     ]);
   });
 
@@ -72,9 +100,9 @@ describe('OpenAI adapter', () => {
     expect(req.headers).not.toHaveProperty('Authorization');
   });
 
-  it('parses chat completion response content', () => {
+  it('parses chat completion response content and strips accidental wrapper tags', () => {
     const text = parseOpenAiResponse({
-      choices: [{ message: { content: '  Cleaned text.  ' } }],
+      choices: [{ message: { content: '  <transcription>Cleaned text.</transcription>  ' } }],
     });
     expect(text).toBe('Cleaned text.');
   });
@@ -105,6 +133,15 @@ describe('Gemini adapter (Review Focus #3)', () => {
     expect(reqHigh.body['generationConfig']).toEqual({
       thinkingConfig: { thinkingLevel: 'HIGH' },
     });
+    expect(reqHigh.body['systemInstruction']).toEqual({
+      parts: [{ text: buildPostProcessSystemPrompt('Clean up the dictated text.') }],
+    });
+    expect(reqHigh.body['contents']).toEqual([
+      {
+        role: 'user',
+        parts: [{ text: formatTranscriptionUserMessage('test dictation') }],
+      },
+    ]);
 
     const reqOff = buildGeminiRequest(
       makeConfig({
@@ -225,8 +262,10 @@ describe('Anthropic adapter', () => {
     expect(req.body).not.toHaveProperty('thinking');
     expect(req.body['stream']).toBe(false);
     expect(typeof req.body['max_tokens']).toBe('number');
-    expect(req.body['system']).toBe('Clean up the dictated text.');
-    expect(req.body['messages']).toEqual([{ role: 'user', content: 'raw text' }]);
+    expect(req.body['system']).toBe(buildPostProcessSystemPrompt('Clean up the dictated text.'));
+    expect(req.body['messages']).toEqual([
+      { role: 'user', content: formatTranscriptionUserMessage('raw text') },
+    ]);
   });
 
   it.each([

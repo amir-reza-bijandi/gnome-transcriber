@@ -1,4 +1,9 @@
 import {
+  buildPostProcessSystemPrompt,
+  formatTranscriptionUserMessage,
+  stripTranscriptionWrapper,
+} from './promptFraming.js';
+import {
   normalizeBaseUrl,
   PostProcessError,
   type HttpRequest,
@@ -15,12 +20,10 @@ export function buildOpenAiRequest(cfg: PostProcessConfig, text: string): HttpRe
     headers['Authorization'] = `Bearer ${apiKey}`;
   }
 
-  const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
-  const systemPrompt = cfg.systemPrompt.trim();
-  if (systemPrompt.length > 0) {
-    messages.push({ role: 'system', content: systemPrompt });
-  }
-  messages.push({ role: 'user', content: text });
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
+    { role: 'system', content: buildPostProcessSystemPrompt(cfg.systemPrompt) },
+    { role: 'user', content: formatTranscriptionUserMessage(text) },
+  ];
 
   const body: Record<string, unknown> = {
     model: cfg.model,
@@ -76,7 +79,7 @@ export function parseOpenAiResponse(json: unknown): string {
     });
   }
 
-  const trimmed = extracted.trim();
+  const trimmed = stripTranscriptionWrapper(extracted);
   if (trimmed.length === 0) {
     throw new PostProcessError('OpenAI returned empty text', { code: 'empty_response' });
   }

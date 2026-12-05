@@ -1,4 +1,9 @@
 import {
+  buildPostProcessSystemPrompt,
+  formatTranscriptionUserMessage,
+  stripTranscriptionWrapper,
+} from './promptFraming.js';
+import {
   normalizeBaseUrl,
   PostProcessError,
   type HttpRequest,
@@ -74,17 +79,13 @@ export function buildGeminiRequest(cfg: PostProcessConfig, text: string): HttpRe
     contents: [
       {
         role: 'user',
-        parts: [{ text }],
+        parts: [{ text: formatTranscriptionUserMessage(text) }],
       },
     ],
+    systemInstruction: {
+      parts: [{ text: buildPostProcessSystemPrompt(cfg.systemPrompt) }],
+    },
   };
-
-  const systemPrompt = cfg.systemPrompt.trim();
-  if (systemPrompt.length > 0) {
-    body['systemInstruction'] = {
-      parts: [{ text: systemPrompt }],
-    };
-  }
 
   const thinkingConfig = buildGeminiThinkingConfig(modelId, cfg.thinkingLevel);
   if (thinkingConfig !== undefined) {
@@ -119,21 +120,22 @@ export function parseGeminiResponse(json: unknown): string {
     });
   }
 
-  const text = parts
-    .map((part) => {
-      if (typeof part === 'object' && part !== null) {
-        const record = part as { text?: unknown; thought?: unknown };
-        if (record.thought === true) {
-          return '';
+  const text = stripTranscriptionWrapper(
+    parts
+      .map((part) => {
+        if (typeof part === 'object' && part !== null) {
+          const record = part as { text?: unknown; thought?: unknown };
+          if (record.thought === true) {
+            return '';
+          }
+          if (typeof record.text === 'string') {
+            return record.text;
+          }
         }
-        if (typeof record.text === 'string') {
-          return record.text;
-        }
-      }
-      return '';
-    })
-    .join('')
-    .trim();
+        return '';
+      })
+      .join(''),
+  );
 
   if (text.length === 0) {
     throw new PostProcessError('Gemini returned empty text', { code: 'empty_response' });
