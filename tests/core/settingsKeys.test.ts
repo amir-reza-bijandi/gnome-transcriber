@@ -66,4 +66,12 @@ describe('settingsKeys', () => {
     expect(providerKeys.indexOf('postprocess-model')).toBeLessThan(presetsIdx);
     expect(providerKeys.indexOf('postprocess-thinking-level')).toBeLessThan(presetsIdx);
   });
+
+  it('includes translation settings and toggle-translate-hotkey in resettable groups', () => {
+    expect(SETTINGS_GROUPS.shortcuts).toContain('toggle-translate-hotkey');
+    expect(SETTINGS_GROUPS.postprocessTranslation).toEqual([
+      'postprocess-translate-enabled',
+      'postprocess-translate-language',
+    ]);
+  });
 });

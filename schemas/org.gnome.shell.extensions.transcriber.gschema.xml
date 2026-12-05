@@ -16,8 +16,14 @@
 
     <key name="toggle-postprocess-hotkey" type="as">
       <default>[]</default>
-      <summary>Toggle post-processing hotkey</summary>
-      <description>Optional keybinding to toggle LLM post-processing on or off.</description>
+      <summary>Toggle refining hotkey</summary>
+      <description>Optional keybinding to toggle LLM text refining on or off.</description>
+    </key>
+
+    <key name="toggle-translate-hotkey" type="as">
+      <default>[]</default>
+      <summary>Toggle translation hotkey</summary>
+      <description>Optional keybinding to toggle LLM translation on or off.</description>
     </key>
 
     <key name="cycle-preset-hotkey" type="as">
@@ -174,8 +180,20 @@
     <!-- Post-Processing -->
     <key name="postprocess-enabled" type="b">
       <default>false</default>
-      <summary>Enable LLM post-processing</summary>
-      <description>Send raw transcriptions to an LLM provider for cleanup before output.</description>
+      <summary>Enable LLM refining</summary>
+      <description>Send raw transcriptions to an LLM provider for prompt-based text refining before output.</description>
+    </key>
+
+    <key name="postprocess-translate-enabled" type="b">
+      <default>false</default>
+      <summary>Enable LLM translation</summary>
+      <description>Translate dictated transcriptions into the configured target language via the LLM provider.</description>
+    </key>
+
+    <key name="postprocess-translate-language" type="s">
+      <default>'English'</default>
+      <summary>Translation target language</summary>
+      <description>Target language name used when LLM translation is enabled.</description>
     </key>
 
     <key name="postprocess-provider-preset-id" type="s">

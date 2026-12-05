@@ -7,6 +7,7 @@ export const SETTINGS_GROUPS = {
     'record-hotkey',
     'cancel-hotkey',
     'toggle-postprocess-hotkey',
+    'toggle-translate-hotkey',
     'cycle-preset-hotkey',
     'cycle-provider-preset-hotkey',
     'activation-mode',
@@ -24,6 +25,7 @@ export const SETTINGS_GROUPS = {
   languages: ['language-mode'],
   languagePackSelection: ['active-language-pack'],
   postprocessEnabled: ['postprocess-enabled'],
+  postprocessTranslation: ['postprocess-translate-enabled', 'postprocess-translate-language'],
   postprocessProvider: [
     'postprocess-provider',
     'postprocess-base-url',
