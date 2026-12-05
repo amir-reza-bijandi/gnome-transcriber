@@ -160,6 +160,43 @@
       <description>Safety cap after which an active recording automatically stops.</description>
     </key>
 
+    <key name="audio-ducking-enabled" type="b">
+      <default>false</default>
+      <summary>Lower output volume while recording</summary>
+      <description>Smoothly reduce the default system output volume while dictation recording is active.</description>
+    </key>
+
+    <key name="audio-ducking-volume" type="i">
+      <range min="0" max="100"/>
+      <default>15</default>
+      <summary>Recording volume level (%)</summary>
+      <description>Target maximum output volume percentage while audio ducking is active.</description>
+    </key>
+
+    <key name="sound-cues-enabled" type="b">
+      <default>false</default>
+      <summary>Play sound cues</summary>
+      <description>Play audio indicators when recording starts, stops, and dictation completes.</description>
+    </key>
+
+    <key name="sound-cue-start" type="s">
+      <default>'message-new-instant'</default>
+      <summary>Recording started sound cue</summary>
+      <description>Sound preset ID, custom audio file path, or empty string (None) played when recording starts.</description>
+    </key>
+
+    <key name="sound-cue-stop" type="s">
+      <default>'audio-volume-change'</default>
+      <summary>Recording stopped sound cue</summary>
+      <description>Sound preset ID, custom audio file path, or empty string (None) played when recording stops.</description>
+    </key>
+
+    <key name="sound-cue-complete" type="s">
+      <default>'complete'</default>
+      <summary>Dictation completed sound cue</summary>
+      <description>Sound preset ID, custom audio file path, or empty string (None) played when dictation finishes.</description>
+    </key>
+
     <!-- Languages -->
     <key name="language-mode" type="s">
       <choices>

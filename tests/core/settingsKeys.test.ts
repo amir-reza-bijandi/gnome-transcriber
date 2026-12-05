@@ -74,4 +74,19 @@ describe('settingsKeys', () => {
       'postprocess-translate-language',
     ]);
   });
+
+  it('includes audio ducking in audio group and sound cue keys in soundCues group', () => {
+    expect(SETTINGS_GROUPS.audio).toEqual([
+      'mic-device',
+      'max-recording-seconds',
+      'audio-ducking-enabled',
+      'audio-ducking-volume',
+    ]);
+    expect(SETTINGS_GROUPS.soundCues).toEqual([
+      'sound-cues-enabled',
+      'sound-cue-start',
+      'sound-cue-stop',
+      'sound-cue-complete',
+    ]);
+  });
 });

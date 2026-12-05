@@ -12,7 +12,8 @@ export const SETTINGS_GROUPS = {
     'cycle-provider-preset-hotkey',
     'activation-mode',
   ],
-  audio: ['mic-device', 'max-recording-seconds'],
+  audio: ['mic-device', 'max-recording-seconds', 'audio-ducking-enabled', 'audio-ducking-volume'],
+  soundCues: ['sound-cues-enabled', 'sound-cue-start', 'sound-cue-stop', 'sound-cue-complete'],
   output: ['output-mode', 'preserve-clipboard', 'paste-delay-ms', 'terminal-classes'],
   pill: [
     'pill-position',
