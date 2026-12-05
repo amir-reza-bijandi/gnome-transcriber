@@ -434,6 +434,7 @@ export function buildHistoryPage(
                 ? { providerPresetName: config.providerPresetName }
                 : {}),
               ...(config.promptPresetName ? { promptPresetName: config.promptPresetName } : {}),
+              ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
               thinkingLevel: config.thinkingLevel,
               error: undefined,
             });
@@ -454,6 +455,7 @@ export function buildHistoryPage(
                     ...(config.promptPresetName
                       ? { promptPresetName: config.promptPresetName }
                       : {}),
+                    ...(config.translatedTo ? { translatedTo: config.translatedTo } : {}),
                     thinkingLevel: config.thinkingLevel,
                   }
                 : {}),

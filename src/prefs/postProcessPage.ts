@@ -7,10 +7,12 @@ import { createGroupResetButton } from './resetHelpers.js';
 import {
   addCustomPreset,
   addProviderPreset,
+  buildComposedInstructions,
   DEFAULT_BASE_URLS,
   deleteCustomPreset,
   deleteProviderPreset,
   ensureProviderPresets,
+  isPresetTranslationLanguage,
   mergePromptPresets,
   movePromptPreset,
   moveProviderPreset,
@@ -18,6 +20,8 @@ import {
   resolveActivePromptPreset,
   resolveActiveProviderPreset,
   resolveActiveSystemPrompt,
+  resolveTranslationLanguage,
+  TRANSLATION_LANGUAGES,
   updatePromptPreset,
   updateProviderPreset,
   type ModelOption,
@@ -114,15 +118,35 @@ export async function readActivePostProcessConfig(
     throw new PostProcessError('No LLM provider configured', { code: 'invalid_config' });
   }
 
-  const activePrompt = resolveActivePromptPreset(
-    settings.get_string('postprocess-prompts-json'),
-    settings.get_string('postprocess-prompt-id'),
+  const refineEnabled = settings.get_boolean('postprocess-enabled');
+  const translateEnabled = settings.get_boolean('postprocess-translate-enabled');
+  const targetLanguage = resolveTranslationLanguage(
+    settings.get_string('postprocess-translate-language'),
   );
-  if (!activePrompt) {
-    throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+  // Manual History post-processing falls back to Refining if both toggles are off.
+  const effectiveRefine = refineEnabled || !translateEnabled;
+
+  let refinePrompt = '';
+  let promptPresetName: string | undefined;
+  if (effectiveRefine) {
+    const activePrompt = resolveActivePromptPreset(
+      settings.get_string('postprocess-prompts-json'),
+      settings.get_string('postprocess-prompt-id'),
+    );
+    if (!activePrompt) {
+      throw new PostProcessError('No prompt configured', { code: 'invalid_config' });
+    }
+    refinePrompt = activePrompt.prompt;
+    promptPresetName = activePrompt.name;
   }
 
   const apiKey = await secretStore.getPresetApiKey(activeProvider.id, activeProvider.provider);
+  const systemPrompt = buildComposedInstructions({
+    refineEnabled: effectiveRefine,
+    refinePrompt,
+    translateEnabled,
+    targetLanguage,
+  });
 
   return {
     provider: activeProvider.provider,
@@ -130,10 +154,11 @@ export async function readActivePostProcessConfig(
     apiKey,
     model: activeProvider.model,
     thinkingLevel: activeProvider.thinkingLevel,
-    systemPrompt: activePrompt.prompt,
+    systemPrompt,
     timeoutSec: settings.get_int('postprocess-timeout-sec'),
     providerPresetName: activeProvider.name,
-    promptPresetName: activePrompt.name,
+    ...(promptPresetName ? { promptPresetName } : {}),
+    ...(translateEnabled ? { translatedTo: targetLanguage } : {}),
   };
 }
 
@@ -181,13 +206,106 @@ export function buildPostProcessPage(
     cancelAllProviderTests();
   });
 
-  // --- Master Switch Group ---
+  // --- Refining & Translation Switches Group ---
   const enableGroup = new Adw.PreferencesGroup();
-  const enableRow = new Adw.SwitchRow({
-    title: 'Enable Post-Processing',
+  const refineRow = new Adw.SwitchRow({
+    title: 'Refining',
+    subtitle: 'Clean up dictated text using the active prompt preset',
   });
-  settings.bind('postprocess-enabled', enableRow, 'active', Gio.SettingsBindFlags.DEFAULT);
-  enableGroup.add(enableRow);
+  settings.bind('postprocess-enabled', refineRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+  enableGroup.add(refineRow);
+
+  const translateRow = new Adw.SwitchRow({
+    title: 'Translation',
+    subtitle: 'Translate dictated text into the selected language',
+  });
+  settings.bind(
+    'postprocess-translate-enabled',
+    translateRow,
+    'active',
+    Gio.SettingsBindFlags.DEFAULT,
+  );
+  enableGroup.add(translateRow);
+
+  const customLangIndex = TRANSLATION_LANGUAGES.length;
+  const translateLangRow = new Adw.ComboRow({
+    title: 'Translate To',
+    enable_search: true,
+    model: Gtk.StringList.new([...TRANSLATION_LANGUAGES, 'Custom…']),
+  });
+  enableGroup.add(translateLangRow);
+
+  const customLangRow = new Adw.EntryRow({
+    title: 'Custom Language',
+    visible: false,
+  });
+  enableGroup.add(customLangRow);
+
+  let syncingTranslateLang = false;
+  let writingTranslateLang = false;
+  const writeTranslateLang = (value: string): void => {
+    if (settings.get_string('postprocess-translate-language') === value) {
+      return;
+    }
+    writingTranslateLang = true;
+    try {
+      settings.set_string('postprocess-translate-language', value);
+    } finally {
+      writingTranslateLang = false;
+    }
+  };
+  const syncTranslateLangFromSettings = (): void => {
+    syncingTranslateLang = true;
+    try {
+      const current = resolveTranslationLanguage(
+        settings.get_string('postprocess-translate-language'),
+      );
+      if (isPresetTranslationLanguage(current)) {
+        const idx = TRANSLATION_LANGUAGES.indexOf(current);
+        translateLangRow.set_selected(idx >= 0 ? idx : 0);
+        customLangRow.set_visible(false);
+      } else {
+        translateLangRow.set_selected(customLangIndex);
+        customLangRow.set_visible(true);
+        if (customLangRow.get_text() !== current) {
+          customLangRow.set_text(current);
+        }
+      }
+    } finally {
+      syncingTranslateLang = false;
+    }
+  };
+  syncTranslateLangFromSettings();
+
+  translateLangRow.connect('notify::selected', () => {
+    if (syncingTranslateLang) {
+      return;
+    }
+    const idx = translateLangRow.get_selected();
+    if (idx === customLangIndex) {
+      customLangRow.set_visible(true);
+      const customText = customLangRow.get_text().trim();
+      if (customText.length > 0) {
+        writeTranslateLang(customText);
+      }
+      return;
+    }
+    customLangRow.set_visible(false);
+    const chosen = TRANSLATION_LANGUAGES[idx];
+    if (chosen) {
+      writeTranslateLang(chosen);
+    }
+  });
+
+  customLangRow.connect('changed', () => {
+    if (syncingTranslateLang || translateLangRow.get_selected() !== customLangIndex) {
+      return;
+    }
+    const trimmed = customLangRow.get_text().trim();
+    if (trimmed.length > 0) {
+      writeTranslateLang(trimmed);
+    }
+  });
 
   const unavailableRow = new Adw.ActionRow({
     title: 'Post-Processing Unavailable',
@@ -208,17 +326,20 @@ export function buildPostProcessPage(
     const hasProviders =
       ensureProviderPresets(settings.get_string('postprocess-provider-presets-json')).length > 0;
     const hasPrompts = loadPromptPresets(settings).length > 0;
-    if (hasProviders && hasPrompts) {
+    const refineEnabled = settings.get_boolean('postprocess-enabled');
+    const needsPrompt = refineEnabled && !hasPrompts;
+
+    if (hasProviders && !needsPrompt) {
       unavailableRow.set_visible(false);
       return;
     }
     unavailableRow.set_visible(true);
-    if (!hasProviders && !hasPrompts) {
-      unavailableRow.set_subtitle('Add an LLM provider and a prompt to use post-processing.');
+    if (!hasProviders && needsPrompt) {
+      unavailableRow.set_subtitle('Add an LLM provider and a prompt to use refining.');
     } else if (!hasProviders) {
-      unavailableRow.set_subtitle('Add an LLM provider to use post-processing.');
+      unavailableRow.set_subtitle('Add an LLM provider to use refining or translation.');
     } else {
-      unavailableRow.set_subtitle('Add a prompt to use post-processing.');
+      unavailableRow.set_subtitle('Add a prompt to use refining.');
     }
   };
 
@@ -858,6 +979,14 @@ export function buildPostProcessPage(
     settings.connect('changed::postprocess-prompt-id', () => {
       if (!writingPromptSettings) {
         rebuildPromptList();
+      }
+    }),
+    settings.connect('changed::postprocess-enabled', () => {
+      updateUnavailableBanner();
+    }),
+    settings.connect('changed::postprocess-translate-language', () => {
+      if (!writingTranslateLang && !syncingTranslateLang) {
+        syncTranslateLangFromSettings();
       }
     }),
   ];
