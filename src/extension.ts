@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { ModelDownloader } from './core/downloader.js';
+import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
 import { createGjsHistoryStore } from './core/gjsHistoryAdapter.js';
 import type { HistoryStore } from './core/history.js';
@@ -71,7 +72,6 @@ export default class TranscriberExtension extends Extension {
 
   private settingsSignalIds: number[] = [];
   private controllerUnsubs: Array<() => void> = [];
-  private lastErrorMessage: string | null = null;
 
   override enable(): void {
     const settings = this.getSettings();
@@ -155,8 +155,8 @@ export default class TranscriberExtension extends Extension {
     });
 
     this.controllerUnsubs.push(
-      this.sessionController.onStateChange((state, previousState) => {
-        this.handleStateChange(state, previousState);
+      this.sessionController.onStateChange((state) => {
+        this.handleStateChange(state);
       }),
       this.sessionController.onLevels((bars) => {
         this.pill?.setLevels(bars);
@@ -165,10 +165,7 @@ export default class TranscriberExtension extends Extension {
         this.pill?.setLiveText(partial.committed, partial.draft);
       }),
       this.sessionController.onError((message, code) => {
-        this.lastErrorMessage = message;
-        if (this.sessionController?.getState() === 'IDLE') {
-          this.pill?.setState('ERROR', message);
-        }
+        this.showOsd('dialog-error-symbolic', formatOsdErrorMessage(message));
         if (
           code === 'no_language_pack' ||
           code === 'pack_not_installed' ||
@@ -221,32 +218,15 @@ export default class TranscriberExtension extends Extension {
     this.downloader = null;
     this.historyStore = null;
     this.settings = null;
-    this.lastErrorMessage = null;
   }
 
   private getHelperPath(): string {
     return GLib.build_filenamev([this.path, 'bin', 'transcriber-helper']);
   }
 
-  private handleStateChange(state: SessionState, previousState: SessionState): void {
-    if (state === 'RECORDING') {
-      this.lastErrorMessage = null;
-    }
-
+  private handleStateChange(state: SessionState): void {
     this.hotkeyManager?.onSessionStateChanged(state);
     this.panelIndicator?.setState(state);
-
-    if (state === 'ERROR') {
-      this.pill?.setState('ERROR', this.lastErrorMessage ?? undefined);
-      return;
-    }
-
-    // SessionController transitions ERROR -> IDLE immediately; keep the error pill visible
-    // until FloatingPill's auto-hide timer fires or the user starts a new recording.
-    if (state === 'IDLE' && previousState === 'ERROR') {
-      return;
-    }
-
     this.pill?.setState(state);
   }
 
