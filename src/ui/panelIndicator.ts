@@ -12,6 +12,10 @@ import { getLanguagePackById } from '../core/catalog.js';
 import type { HistoryEntry, LanguageMode, SessionState } from '../core/types.js';
 import { mergePromptPresets } from '../postprocess/presets.js';
 import { ensureProviderPresets } from '../postprocess/providerPresets.js';
+import {
+  QUICK_TRANSLATION_LANGUAGES,
+  resolveTranslationLanguage,
+} from '../postprocess/translationLanguages.js';
 
 const MAX_RECENT_HISTORY = 5;
 const MAX_HISTORY_LABEL_LENGTH = 44;
@@ -146,9 +150,11 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _onCopyHistoryEntry?: (entry: HistoryEntry) => void;
 
   private readonly _panelBox: St.BoxLayout;
-  private readonly _iconStack: St.Widget;
+  private readonly _idleBox: St.BoxLayout;
   private readonly _icon: St.Icon;
-  private readonly _postProcessDot: St.Widget;
+  private readonly _badgeSeparator: St.Widget;
+  private readonly _refineBadge: St.Icon;
+  private readonly _translateBadge: St.Icon;
   private readonly _spinner: Animation.Spinner;
   private readonly _recordingPill: St.BoxLayout;
   private readonly _recordingTimeLabel: St.Label;
@@ -156,6 +162,8 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private readonly _shortcutHintLabel: St.Label;
   private readonly _languageSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _postProcessSwitch: PopupMenu.PopupSwitchMenuItem;
+  private readonly _translateSwitch: PopupMenu.PopupSwitchMenuItem;
+  private readonly _translateLangSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _promptPresetSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _providerPresetSubMenu: PopupMenu.PopupSubMenuMenuItem;
   private readonly _historySection: PopupMenu.PopupMenuSection;
@@ -166,6 +174,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private _capturedEventId: number | null = null;
   private _recordActivateId: number | null = null;
   private _postProcessToggleId: number | null = null;
+  private _translateToggleId: number | null = null;
   private _prefsActivateId: number | null = null;
   private _recordingTimerId: number | null = null;
   private _recordingStartedUs = 0;
@@ -174,6 +183,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
   private _installedPacks: readonly string[] = [];
   private _historyEntries: readonly HistoryEntry[] = [];
   private _syncingPostProcess = false;
+  private _syncingTranslate = false;
   private _destroyed = false;
 
   constructor(options: PanelIndicatorOptions) {
@@ -193,8 +203,9 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       y_align: Clutter.ActorAlign.CENTER,
     });
 
-    this._iconStack = new St.Widget({
-      layout_manager: new Clutter.BinLayout(),
+    this._idleBox = new St.BoxLayout({
+      vertical: false,
+      style_class: 'transcriber-panel-idle-box',
       y_align: Clutter.ActorAlign.CENTER,
     });
 
@@ -204,18 +215,32 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
     });
-    this._iconStack.add_child(this._icon);
+    this._idleBox.add_child(this._icon);
 
-    this._postProcessDot = new St.Widget({
-      style_class: 'transcriber-panel-pp-dot',
-      x_expand: true,
-      y_expand: true,
-      x_align: Clutter.ActorAlign.END,
-      y_align: Clutter.ActorAlign.START,
+    this._badgeSeparator = new St.Widget({
+      style_class: 'transcriber-panel-separator',
+      y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
-    this._iconStack.add_child(this._postProcessDot);
-    this._panelBox.add_child(this._iconStack);
+    this._idleBox.add_child(this._badgeSeparator);
+
+    this._refineBadge = new St.Icon({
+      icon_name: 'star-new-symbolic',
+      style_class: 'system-status-icon transcriber-panel-badge',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._idleBox.add_child(this._refineBadge);
+
+    this._translateBadge = new St.Icon({
+      icon_name: 'preferences-desktop-locale-symbolic',
+      style_class: 'system-status-icon transcriber-panel-badge',
+      y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
+    });
+    this._idleBox.add_child(this._translateBadge);
+
+    this._panelBox.add_child(this._idleBox);
 
     this._spinner = new Animation.Spinner(16, {
       animate: false,
@@ -280,16 +305,25 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     disableSubMenuAnimation(this._languageSubMenu);
 
     const postProcessEnabled = this._settings.get_boolean('postprocess-enabled');
-    this._postProcessSwitch = new PopupMenu.PopupSwitchMenuItem(
-      'Post-Processing',
-      postProcessEnabled,
-    );
+    this._postProcessSwitch = new PopupMenu.PopupSwitchMenuItem('Refining', postProcessEnabled);
     this._postProcessToggleId = this._postProcessSwitch.connect('toggled', (_item, toggled) => {
       if (this._syncingPostProcess) {
         return;
       }
       this._settings.set_boolean('postprocess-enabled', toggled);
     });
+
+    const translateEnabled = this._settings.get_boolean('postprocess-translate-enabled');
+    this._translateSwitch = new PopupMenu.PopupSwitchMenuItem('Translation', translateEnabled);
+    this._translateToggleId = this._translateSwitch.connect('toggled', (_item, toggled) => {
+      if (this._syncingTranslate) {
+        return;
+      }
+      this._settings.set_boolean('postprocess-translate-enabled', toggled);
+    });
+
+    this._translateLangSubMenu = new PopupMenu.PopupSubMenuMenuItem('Translate To');
+    disableSubMenuAnimation(this._translateLangSubMenu);
 
     this._promptPresetSubMenu = new PopupMenu.PopupSubMenuMenuItem('Prompt Preset');
     disableSubMenuAnimation(this._promptPresetSubMenu);
@@ -311,6 +345,8 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this.menu.addMenuItem(this._recordItem);
       this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
       this.menu.addMenuItem(this._postProcessSwitch);
+      this.menu.addMenuItem(this._translateSwitch);
+      this.menu.addMenuItem(this._translateLangSubMenu);
       this.menu.addMenuItem(this._languageSubMenu);
       this.menu.addMenuItem(this._promptPresetSubMenu);
       this.menu.addMenuItem(this._providerPresetSubMenu);
@@ -338,6 +374,12 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       }),
       this._settings.connect('changed::postprocess-enabled', () => {
         this._syncPostProcessSwitch();
+      }),
+      this._settings.connect('changed::postprocess-translate-enabled', () => {
+        this._syncTranslateSwitch();
+      }),
+      this._settings.connect('changed::postprocess-translate-language', () => {
+        this._rebuildTranslateLanguageMenu();
       }),
       this._settings.connect('changed::postprocess-prompts-json', () => {
         this._rebuildPromptPresetMenu();
@@ -372,7 +414,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     if (state === 'RECORDING') {
       this.add_style_class_name('screen-recording-indicator');
       this._spinner.stop();
-      this._iconStack.hide();
+      this._idleBox.hide();
       this._recordingPill.show();
       this._startRecordingTimer();
       if (this.menu instanceof PopupMenu.PopupMenu && this.menu.isOpen) {
@@ -382,14 +424,14 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this.remove_style_class_name('screen-recording-indicator');
       this._stopRecordingTimer();
       this._recordingPill.hide();
-      this._iconStack.hide();
+      this._idleBox.hide();
       this._spinner.play();
     } else {
       this.remove_style_class_name('screen-recording-indicator');
       this._stopRecordingTimer();
       this._recordingPill.hide();
       this._spinner.stop();
-      this._iconStack.show();
+      this._idleBox.show();
     }
 
     switch (state) {
@@ -482,6 +524,10 @@ class PanelIndicatorImpl extends PanelMenu.Button {
       this._postProcessSwitch.disconnect(this._postProcessToggleId);
       this._postProcessToggleId = null;
     }
+    if (this._translateToggleId !== null) {
+      this._translateSwitch.disconnect(this._translateToggleId);
+      this._translateToggleId = null;
+    }
     if (this._prefsActivateId !== null) {
       this._prefsItem.disconnect(this._prefsActivateId);
       this._prefsActivateId = null;
@@ -520,6 +566,8 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._syncShortcutHint();
     this._rebuildLanguageMenu();
     this._syncPostProcessSwitch();
+    this._syncTranslateSwitch();
+    this._rebuildTranslateLanguageMenu();
     this._rebuildPromptPresetMenu();
     this._rebuildProviderPresetMenu();
     this._rebuildHistorySection();
@@ -550,12 +598,56 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     this._syncPostProcessIndicator();
   }
 
+  private _syncTranslateSwitch(): void {
+    if (this._destroyed) {
+      return;
+    }
+    const enabled = this._settings.get_boolean('postprocess-translate-enabled');
+    this._syncingTranslate = true;
+    try {
+      this._translateSwitch.setToggleState(enabled);
+    } finally {
+      this._syncingTranslate = false;
+    }
+    this._syncPostProcessIndicator();
+  }
+
   private _syncPostProcessIndicator(): void {
     if (this._destroyed) {
       return;
     }
-    const enabled = this._settings.get_boolean('postprocess-enabled');
-    this._postProcessDot.visible = this._state === 'IDLE' && enabled;
+    const isIdle = this._state === 'IDLE';
+    const refineEnabled = isIdle && this._settings.get_boolean('postprocess-enabled');
+    const translateEnabled = isIdle && this._settings.get_boolean('postprocess-translate-enabled');
+
+    this._refineBadge.visible = refineEnabled;
+    this._translateBadge.visible = translateEnabled;
+    this._badgeSeparator.visible = refineEnabled || translateEnabled;
+  }
+
+  private _rebuildTranslateLanguageMenu(): void {
+    if (this._destroyed) {
+      return;
+    }
+
+    const activeLang = resolveTranslationLanguage(
+      this._settings.get_string('postprocess-translate-language'),
+    );
+    this._translateLangSubMenu.label.text = `Translate To: ${activeLang}`;
+    this._translateLangSubMenu.menu.removeAll();
+
+    const languages = QUICK_TRANSLATION_LANGUAGES.includes(activeLang)
+      ? QUICK_TRANSLATION_LANGUAGES
+      : [activeLang, ...QUICK_TRANSLATION_LANGUAGES];
+
+    for (const lang of languages) {
+      const item = new PopupMenu.PopupMenuItem(lang);
+      item.setOrnament(lang === activeLang ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+      item.connect('activate', () => {
+        this._settings.set_string('postprocess-translate-language', lang);
+      });
+      this._translateLangSubMenu.menu.addMenuItem(item);
+    }
   }
 
   private _rebuildLanguageMenu(): void {
