@@ -366,6 +366,10 @@ export default class TranscriberExtension extends Extension {
     const rawJson = this.settings.get_string('postprocess-prompts-json');
     const currentId = this.settings.get_string('postprocess-prompt-id');
     const nextPreset = cyclePromptPreset(rawJson, currentId);
+    if (!nextPreset) {
+      this.showOsd('document-edit-symbolic', 'No prompt configured');
+      return;
+    }
     this.settings.set_string('postprocess-prompt-id', nextPreset.id);
     this.showOsd('document-edit-symbolic', `Preset: ${nextPreset.name}`);
   }

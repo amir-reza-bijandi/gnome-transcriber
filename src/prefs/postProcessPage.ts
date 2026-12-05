@@ -110,7 +110,7 @@ export function loadPromptPresets(settings: Gio.Settings): PromptPreset[] {
   return mergePromptPresets(settings.get_string('postprocess-prompts-json'));
 }
 
-export function getActiveSystemPrompt(settings: Gio.Settings): string {
+export function getActiveSystemPrompt(settings: Gio.Settings): string | null {
   return resolveActiveSystemPrompt(
     settings.get_string('postprocess-prompts-json'),
     settings.get_string('postprocess-prompt-id'),
