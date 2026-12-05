@@ -42,6 +42,10 @@ export class AudioDuckingStateMachine {
     return this.phase;
   }
 
+  isRestoring(): boolean {
+    return this.phase === 'fading_up';
+  }
+
   beginDuck(currentVolume: number, maxNorm: number, targetPercent: number): boolean {
     if (
       !Number.isFinite(currentVolume) ||

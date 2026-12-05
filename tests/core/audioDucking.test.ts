@@ -153,4 +153,24 @@ describe('audioDucking', () => {
     expect(sm.restoreImmediately(50000, MAX_NORM)).toBeNull();
     expect(sm.beginRestore(50000, MAX_NORM)).toBe(false);
   });
+
+  it('reports isRestoring() only while actively fading volume back up', () => {
+    const sm = new AudioDuckingStateMachine();
+    expect(sm.isRestoring()).toBe(false);
+
+    sm.beginDuck(52429, MAX_NORM, 15);
+    expect(sm.isRestoring()).toBe(false);
+
+    const ducked = sm.step(250, 52429)!;
+    expect(sm.isRestoring()).toBe(false);
+
+    sm.beginRestore(ducked, MAX_NORM);
+    expect(sm.isRestoring()).toBe(true);
+
+    const midUp = sm.step(125, ducked)!;
+    expect(sm.isRestoring()).toBe(true);
+
+    sm.step(125, midUp);
+    expect(sm.isRestoring()).toBe(false);
+  });
 });

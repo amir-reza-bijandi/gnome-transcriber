@@ -22,6 +22,7 @@ export class AudioDucker {
   private delayTimerId: number | null = null;
   private tickTimerId: number | null = null;
   private lastTickUs: number | null = null;
+  private restoredCallbacks: Array<() => void> = [];
   private disposed = false;
 
   duck(targetPercent: number, delayMs = 0): void {
@@ -29,6 +30,7 @@ export class AudioDucker {
       return;
     }
 
+    this.restoredCallbacks = [];
     this.cancelDelayTimer();
 
     if (delayMs > 0) {
@@ -61,7 +63,24 @@ export class AudioDucker {
 
     if (this.stateMachine.beginRestore(ctx.sink.volume, ctx.maxNorm)) {
       this.startTickLoop();
+    } else {
+      this.flushRestoredCallbacks();
     }
+  }
+
+  /**
+   * Runs `callback` immediately if volume is not currently fading back up,
+   * or as soon as the active restore fade completes so sound cues are audible.
+   */
+  whenRestored(callback: () => void): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!this.stateMachine.isRestoring()) {
+      callback();
+      return;
+    }
+    this.restoredCallbacks.push(callback);
   }
 
   destroy(): void {
@@ -69,6 +88,7 @@ export class AudioDucker {
       return;
     }
     this.disposed = true;
+    this.restoredCallbacks = [];
     this.cancelDelayTimer();
     this.stopTickTimer();
 
@@ -112,9 +132,13 @@ export class AudioDucker {
 
       const ctx = this.getMixerContext();
       if (!ctx) {
+        const wasRestoring = this.stateMachine.isRestoring();
         this.stateMachine.reset();
         this.tickTimerId = null;
         this.lastTickUs = null;
+        if (wasRestoring) {
+          this.flushRestoredCallbacks();
+        }
         return GLib.SOURCE_REMOVE;
       }
 
@@ -123,10 +147,14 @@ export class AudioDucker {
       this.lastTickUs = nowUs;
       const dtMs = Math.max(1, (nowUs - prevUs) / 1000);
 
+      const wasRestoring = this.stateMachine.isRestoring();
       const nextVolume = this.stateMachine.step(dtMs, ctx.sink.volume);
       if (nextVolume === null) {
         this.tickTimerId = null;
         this.lastTickUs = null;
+        if (wasRestoring) {
+          this.flushRestoredCallbacks();
+        }
         return GLib.SOURCE_REMOVE;
       }
 
@@ -136,6 +164,9 @@ export class AudioDucker {
       if (phase !== 'fading_down' && phase !== 'fading_up') {
         this.tickTimerId = null;
         this.lastTickUs = null;
+        if (wasRestoring) {
+          this.flushRestoredCallbacks();
+        }
         return GLib.SOURCE_REMOVE;
       }
 
@@ -183,5 +214,20 @@ export class AudioDucker {
       this.tickTimerId = null;
     }
     this.lastTickUs = null;
+  }
+
+  private flushRestoredCallbacks(): void {
+    if (this.disposed || this.restoredCallbacks.length === 0) {
+      return;
+    }
+    const callbacks = this.restoredCallbacks;
+    this.restoredCallbacks = [];
+    for (const cb of callbacks) {
+      try {
+        cb();
+      } catch (err) {
+        console.warn(`[transcriber] AudioDucker restored callback failed: ${String(err)}`);
+      }
+    }
   }
 }

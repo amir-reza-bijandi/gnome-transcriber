@@ -256,16 +256,26 @@ export default class TranscriberExtension extends Extension {
     if (previousState === 'RECORDING') {
       this.audioDucker?.restore();
       if (state === 'TRANSCRIBING' && soundCuesEnabled) {
-        this.soundPlayer?.play(
-          settings.get_string('sound-cue-stop'),
-          'Dictation recording stopped',
-        );
+        const stopCue = settings.get_string('sound-cue-stop');
+        this.playCueAfterRestore(stopCue, 'Dictation recording stopped');
       }
       return;
     }
 
     if (previousState === 'OUTPUTTING' && state === 'IDLE' && soundCuesEnabled) {
-      this.soundPlayer?.play(settings.get_string('sound-cue-complete'), 'Dictation completed');
+      const completeCue = settings.get_string('sound-cue-complete');
+      this.playCueAfterRestore(completeCue, 'Dictation completed');
+    }
+  }
+
+  private playCueAfterRestore(settingValue: string, description: string): void {
+    const play = (): void => {
+      this.soundPlayer?.play(settingValue, description);
+    };
+    if (this.audioDucker) {
+      this.audioDucker.whenRestored(play);
+    } else {
+      play();
     }
   }
 
