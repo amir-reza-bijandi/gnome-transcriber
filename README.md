@@ -23,6 +23,18 @@ On-device speech-to-text dictation extension for GNOME Shell 50 (Wayland), power
 
 ## Installation
 
+### From GNOME Extensions
+
+After installing the extension, run this command in a terminal to build the helper with Rust and Cargo and install it in `~/.local/bin`. You can also copy the command from General in Transcriber Preferences.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/amir-reza-bijandi/gnome-transcriber/cb7664e6b18febf8aae8305b987502c88b6dfb16/scripts/install-helper.sh | bash
+```
+
+Re-enable Transcriber, then select a language pack and recording shortcut in Preferences.
+
+### From source
+
 ```bash
 git clone https://github.com/amir-reza-bijandi/gnome-transcriber.git
 cd gnome-transcriber
@@ -30,7 +42,7 @@ pnpm install
 pnpm run install-ext
 ```
 
-The installer places the native helper in `~/.local/bin/transcriber-helper`, separately from the extension. For an extension installed through GNOME Extensions, build and install the helper from this checkout with `cargo install --path helper --root ~/.local`.
+The installer places the native helper in `~/.local/bin/transcriber-helper`, separately from the extension.
 
 Then enable the extension:
 

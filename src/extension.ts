@@ -6,6 +6,7 @@ import type { ModelDownloader } from './core/downloader.js';
 import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
 import { createGjsHistoryStore } from './core/gjsHistoryAdapter.js';
+import { getHelperPath } from './core/helperPath.js';
 import type { HistoryStore } from './core/history.js';
 import {
   SessionController,
@@ -72,7 +73,7 @@ export default class TranscriberExtension extends Extension {
     this.secretStore = new SecretStore(settings);
     this.postProcessor = new PostProcessor(new GjsHttpClient());
 
-    const helperPath = this.getHelperPath();
+    const helperPath = getHelperPath();
     this.workerClient = new WorkerClient({ helperPath });
     this.outputSink = new WaylandOutputSink({ settings });
     this.audioDucker = new AudioDucker();
@@ -218,13 +219,6 @@ export default class TranscriberExtension extends Extension {
     this.downloader = null;
     this.historyStore = null;
     this.settings = null;
-  }
-
-  private getHelperPath(): string {
-    return (
-      GLib.find_program_in_path('transcriber-helper') ??
-      GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'transcriber-helper'])
-    );
   }
 
   private handleStateChange(state: SessionState, previousState: SessionState): void {
@@ -435,7 +429,7 @@ export default class TranscriberExtension extends Extension {
       return;
     }
 
-    const helperPath = this.getHelperPath();
+    const helperPath = getHelperPath();
     if (!Gio.File.new_for_path(helperPath).query_exists(null)) {
       console.warn(`[transcriber] Helper binary not found at ${helperPath}`);
       return;

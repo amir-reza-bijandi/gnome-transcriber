@@ -9,6 +9,7 @@ import type {
   PillPosition,
   PillVisualizerStyle,
 } from '../core/types.js';
+import { getHelperPath } from '../core/helperPath.js';
 import { clampDuckVolumePercent } from '../core/audioDucking.js';
 import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
 import {
@@ -839,6 +840,30 @@ export function buildGeneralPage(
     title: 'General',
     icon_name: 'preferences-system-symbolic',
   });
+
+  if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
+    const command =
+      'curl -fsSL https://raw.githubusercontent.com/amir-reza-bijandi/gnome-transcriber/cb7664e6b18febf8aae8305b987502c88b6dfb16/scripts/install-helper.sh | bash';
+    const group = new Adw.PreferencesGroup({
+      title: 'Install the transcription helper',
+      description:
+        'Run this command in a terminal with Rust and Cargo installed, then re-enable Transcriber.',
+    });
+    const row = new Adw.ActionRow({
+      title: 'Helper installation command',
+      subtitle: command,
+      use_markup: false,
+    });
+    const copy = new Gtk.Button({ label: 'Copy command', valign: Gtk.Align.CENTER });
+    copy.connect('clicked', () => {
+      copy.get_clipboard().set(command);
+      copy.set_label('Copied');
+    });
+    row.add_suffix(copy);
+    row.set_activatable_widget(copy);
+    group.add(row);
+    page.add(group);
+  }
 
   // --- Hotkeys & Activation ---
   const shortcutsGroup = new Adw.PreferencesGroup({
