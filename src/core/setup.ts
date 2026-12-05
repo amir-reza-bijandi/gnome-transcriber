@@ -1,13 +1,13 @@
 import type Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import type { ModelDownloader } from './downloader.js';
-import { getHelperPath } from './helperPath.js';
+import { getHelperPath, helperVersion } from './helperPath.js';
 
 export function getSetupStep(settings: Gio.Settings, models: ModelDownloader) {
   if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
     return {
       page: 'General',
-      message: 'Install the transcription helper using the command in General.',
+      message: `This version of Transcriber requires helper ${helperVersion}. Install it using the command in General.`,
     };
   }
   if (!GLib.find_program_in_path('pw-record') && !GLib.find_program_in_path('parec')) {

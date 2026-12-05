@@ -42,7 +42,7 @@ pnpm install
 pnpm run install-ext
 ```
 
-The installer places the native helper in `~/.local/bin/transcriber-helper`, separately from the extension.
+The source installer places the versioned helper in `~/.local/bin`, separately from the extension.
 
 Then enable the extension:
 
@@ -85,4 +85,4 @@ cargo test --manifest-path helper/Cargo.toml
 
 ### Building helper release assets
 
-On a Linux Rust development system with rustup and Python 3, run `bash scripts/build-helper-release.sh`. It stages static x86-64 and ARM64 binaries, their SHA-256 checksums, and the installer in `dist/helper-v<VERSION>/`. Publish those four files together under the matching GitHub release tag. Use a new helper version for each release and update the pinned installer URL in Preferences and this README.
+On a Linux Rust development system with rustup and Python 3, run `bash scripts/build-helper-release.sh`. It stages static x86-64 and ARM64 binaries, their SHA-256 checksums, and the installer in `dist/helper-v<VERSION>/`. Publish those four files together under the matching GitHub release tag. Bump the Cargo package version whenever an extension update requires a different helper, update the lockfile and the command in this README, and publish the helper before distributing the extension. The build uses that version for both executable lookup and the installer URL in Preferences. Releases install side by side so an older extension can still run its matching helper. Only the 0.1.0 extension-side requirement accepts the unversioned executable from the original installer.

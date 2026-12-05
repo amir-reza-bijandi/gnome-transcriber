@@ -27,9 +27,9 @@ install_helper() (
   fi
 
   chmod 755 "$temporary"
-  mv -fT -- "$temporary" "$destination/transcriber-helper"
+  mv -fT -- "$temporary" "$destination/transcriber-@TAG@"
   trap - EXIT
-  echo "Installed $destination/transcriber-helper. Open Transcriber Preferences to select a language pack and recording shortcut."
+  echo "Installed $destination/transcriber-@TAG@. Open Transcriber Preferences to select a language pack and recording shortcut."
   if ! command -v pw-record >/dev/null && ! command -v parec >/dev/null; then
     echo "To record audio, install your distribution's PipeWire tools (pw-record) or PulseAudio utilities (parec)." >&2
   fi

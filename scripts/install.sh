@@ -52,12 +52,17 @@ pnpm --dir "${ROOT_DIR}" run build
 echo "==> Building Rust helper (release)..."
 cargo build --release --manifest-path "${ROOT_DIR}/helper/Cargo.toml"
 
+# Expose the same versioned executable name to nested development sessions.
+helper_version=$(cargo pkgid --manifest-path "${ROOT_DIR}/helper/Cargo.toml")
+helper_name="transcriber-helper-v${helper_version##*@}"
+ln -sf transcriber-helper "${ROOT_DIR}/helper/target/release/${helper_name}"
+
 if [[ "${MODE}" == "stage-only" ]]; then
   echo "==> Staged complete extension bundle at ${DIST_DIR}"
   exit 0
 fi
 
-install -Dm755 "${ROOT_DIR}/helper/target/release/transcriber-helper" "${HOME}/.local/bin/transcriber-helper"
+install -Dm755 "${ROOT_DIR}/helper/target/release/transcriber-helper" "${HOME}/.local/bin/${helper_name}"
 
 echo "==> Installing to ${TARGET_DIR} (mode: ${MODE})..."
 mkdir -p "${TARGET_BASE}"

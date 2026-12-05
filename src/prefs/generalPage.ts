@@ -9,7 +9,7 @@ import type {
   PillPosition,
   PillVisualizerStyle,
 } from '../core/types.js';
-import { getHelperPath } from '../core/helperPath.js';
+import { getHelperPath, helperInstallCommand, helperVersion } from '../core/helperPath.js';
 import { clampDuckVolumePercent } from '../core/audioDucking.js';
 import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
 import {
@@ -843,20 +843,18 @@ export function buildGeneralPage(
   });
 
   if (!GLib.file_test(getHelperPath(), GLib.FileTest.IS_EXECUTABLE)) {
-    const command =
-      'curl -fsSL https://github.com/amir-reza-bijandi/gnome-transcriber/releases/download/helper-v0.1.0/install-helper.sh | bash';
     const group = new Adw.PreferencesGroup({
-      title: 'Install the transcription helper',
-      description: 'Run this command in a terminal to install the helper for your Linux system.',
+      title: `Install transcription helper ${helperVersion}`,
+      description: 'Run this command to install the helper version required by this extension.',
     });
     const row = new Adw.ActionRow({
       title: 'Helper installation command',
-      subtitle: command,
+      subtitle: helperInstallCommand,
       use_markup: false,
     });
     const copy = new Gtk.Button({ label: 'Copy command', valign: Gtk.Align.CENTER });
     copy.connect('clicked', () => {
-      copy.get_clipboard().set(command);
+      copy.get_clipboard().set(helperInstallCommand);
       copy.set_label('Copied');
     });
     row.add_suffix(copy);
