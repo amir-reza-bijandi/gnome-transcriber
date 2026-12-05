@@ -85,6 +85,29 @@
   text-align: left;
 }
 
+.transcriber-light .transcriber-pill,
+.transcriber-light .transcriber-preview-card {
+  background-color: #fafafb;
+  color: #222226;
+  border: 1px solid #e6e6eb;
+  box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.08);
+}
+
+.transcriber-light .transcriber-pill-close {
+  color: #222226;
+  background-color: rgba(34, 34, 38, 0.1);
+}
+
+.transcriber-light .transcriber-pill-close:hover {
+  color: #222226;
+  background-color: rgba(34, 34, 38, 0.16);
+}
+
+.transcriber-light .transcriber-pill-close:active {
+  color: #222226;
+  background-color: rgba(34, 34, 38, 0.24);
+}
+
 .transcriber-panel-recording-time {
   font-feature-settings: 'tnum';
 }
