@@ -2,6 +2,9 @@ import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
 import type { PromptPreset } from '../postprocess/index.js';
 
+const DEFAULT_NEW_PROMPT_TEMPLATE =
+  'Clean up the dictated transcription by fixing punctuation, capitalization, and obvious speech-to-text errors while preserving the speaker’s wording, language, and tone. Output only the cleaned text.';
+
 export interface PromptDialogResult {
   name: string;
   prompt: string;
@@ -20,7 +23,6 @@ export function openPromptDialog(options: PromptDialogOptions): void {
   const dialog = new Adw.Dialog({
     title: mode === 'add' ? 'Add Prompt' : 'Edit Prompt',
     content_width: 500,
-    content_height: 440,
   });
 
   const toolbarView = new Adw.ToolbarView();
@@ -42,23 +44,31 @@ export function openPromptDialog(options: PromptDialogOptions): void {
 
   const contentBox = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL,
-    spacing: 12,
+    spacing: 18,
     margin_top: 16,
     margin_bottom: 16,
     margin_start: 16,
     margin_end: 16,
   });
 
-  const formGroup = new Adw.PreferencesGroup();
-
+  const nameGroup = new Adw.PreferencesGroup();
   const nameRow = new Adw.EntryRow({
     title: 'Name',
     text: existing?.name ?? '',
     activates_default: false,
   });
+  nameGroup.add(nameRow);
+  contentBox.append(nameGroup);
+
+  const promptGroup = new Adw.PreferencesGroup({
+    title: 'System Prompt',
+  });
 
   const promptBuffer = new Gtk.TextBuffer();
-  promptBuffer.set_text(existing?.prompt ?? '', -1);
+  promptBuffer.set_text(
+    mode === 'edit' ? (existing?.prompt ?? '') : DEFAULT_NEW_PROMPT_TEMPLATE,
+    -1,
+  );
 
   const promptTextView = new Gtk.TextView({
     buffer: promptBuffer,
@@ -71,9 +81,9 @@ export function openPromptDialog(options: PromptDialogOptions): void {
   });
 
   const promptScrolled = new Gtk.ScrolledWindow({
-    min_content_height: 200,
+    min_content_height: 180,
     max_content_height: 300,
-    vexpand: true,
+    propagate_natural_height: true,
     hexpand: true,
     has_frame: false,
     child: promptTextView,
@@ -86,15 +96,19 @@ export function openPromptDialog(options: PromptDialogOptions): void {
     child: promptScrolled,
   });
 
-  formGroup.add(nameRow);
-  formGroup.add(promptEditorRow);
-  contentBox.append(formGroup);
+  promptGroup.add(promptEditorRow);
+  contentBox.append(promptGroup);
 
   toolbarView.set_content(contentBox);
   dialog.set_child(toolbarView);
 
+  const getPromptText = (): string =>
+    promptBuffer.get_text(promptBuffer.get_start_iter(), promptBuffer.get_end_iter(), true);
+
   const updateSaveSensitive = (): void => {
-    saveBtn.set_sensitive(nameRow.get_text().trim().length > 0);
+    const hasName = nameRow.get_text().trim().length > 0;
+    const hasPrompt = getPromptText().trim().length > 0;
+    saveBtn.set_sensitive(hasName && hasPrompt);
   };
   updateSaveSensitive();
 
@@ -102,16 +116,16 @@ export function openPromptDialog(options: PromptDialogOptions): void {
     updateSaveSensitive();
   });
 
+  promptBuffer.connect('changed', () => {
+    updateSaveSensitive();
+  });
+
   saveBtn.connect('clicked', () => {
     const trimmedName = nameRow.get_text().trim();
-    if (trimmedName.length === 0) {
+    const prompt = getPromptText();
+    if (trimmedName.length === 0 || prompt.trim().length === 0) {
       return;
     }
-    const prompt = promptBuffer.get_text(
-      promptBuffer.get_start_iter(),
-      promptBuffer.get_end_iter(),
-      true,
-    );
     onSave({ name: trimmedName, prompt });
     dialog.close();
   });
