@@ -88,6 +88,7 @@ export class AudioDucker {
 
     const ctx = this.getMixerContext();
     if (!ctx || ctx.sink.is_muted) {
+      this.stateMachine.reset();
       return;
     }
 

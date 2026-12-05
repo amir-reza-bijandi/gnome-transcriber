@@ -16,6 +16,7 @@ import {
   SOUND_CUE_PRESETS,
   getSoundCueDisplayLabel,
   isCustomSoundPath,
+  resolveSoundCue,
 } from '../core/soundCues.js';
 import { createGroupResetButton, createResetAllGroup } from './resetHelpers.js';
 import { SoundPreviewPlayer } from './soundPreview.js';
@@ -766,10 +767,13 @@ function createSoundCueRow(
 
     const currentValue = settings.get_string(key).trim();
     if (isCustomSoundPath(currentValue)) {
-      const currentFile = Gio.File.new_for_path(currentValue);
-      const parentDir = currentFile.get_parent();
-      if (parentDir?.query_exists(null)) {
-        dialog.set_initial_folder(parentDir);
+      const resolved = resolveSoundCue(currentValue);
+      if (resolved.kind === 'file') {
+        const currentFile = Gio.File.new_for_path(resolved.path);
+        const parentDir = currentFile.get_parent();
+        if (parentDir?.query_exists(null)) {
+          dialog.set_initial_folder(parentDir);
+        }
       }
     }
 
@@ -904,9 +908,9 @@ export function buildGeneralPage(
 
   page.add(shortcutsGroup);
 
-  // --- Audio & Microphone ---
+  // --- Audio ---
   const audioGroup = new Adw.PreferencesGroup({
-    title: 'Audio Input',
+    title: 'Audio',
   });
 
   let micSources: MicSource[] = [{ id: '', label: 'Default (System)' }];
