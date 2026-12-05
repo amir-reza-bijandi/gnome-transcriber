@@ -15,6 +15,7 @@ Run checks before committing (`lefthook.yml` enforces them on `pre-commit` and `
 - GSettings schema: `pnpm run schemas` (`glib-compile-schemas schemas/`)
 - Rust helper (when `helper/Cargo.toml` exists): `cargo fmt --manifest-path helper/Cargo.toml --check`, `cargo clippy --manifest-path helper/Cargo.toml -- -D warnings`, `cargo test --manifest-path helper/Cargo.toml`
 - Commits follow Conventional Commits (`commitlint.config.js`).
+- **Atomic commits**: commit each logical change (fix, feature, or refactor) in its own separate commit once verified; keep unrelated changes from the same session in separate commits.
 
 ## Architecture Boundaries
 
