@@ -345,20 +345,26 @@ export function buildPostProcessPage(
   });
 
   let syncingProviderUi = false;
-  let updatingProviderPresetIdInternally = false;
+  let writingProviderSettingsInternally = false;
   let syncingApiKey = false;
   let apiKeyLoadSeq = 0;
+
+  const withProviderSettingsWrite = (fn: () => void): void => {
+    writingProviderSettingsInternally = true;
+    try {
+      fn();
+    } finally {
+      writingProviderSettingsInternally = false;
+    }
+  };
 
   const setActiveProviderPresetId = (presetId: string): void => {
     if (settings.get_string('postprocess-provider-preset-id') === presetId) {
       return;
     }
-    updatingProviderPresetIdInternally = true;
-    try {
+    withProviderSettingsWrite(() => {
       settings.set_string('postprocess-provider-preset-id', presetId);
-    } finally {
-      updatingProviderPresetIdInternally = false;
-    }
+    });
   };
 
   const loadApiKeyForPreset = (preset: ProviderPreset): void => {
@@ -430,10 +436,12 @@ export function buildPostProcessPage(
       patch,
       legacy,
     );
-    settings.set_string('postprocess-provider-presets-json', nextJson);
-    setActiveProviderPresetId(active.id);
-    const updated = resolveActiveProviderPreset(nextJson, active.id, legacy);
-    mirrorProviderPresetToLegacyKeys(settings, updated);
+    withProviderSettingsWrite(() => {
+      settings.set_string('postprocess-provider-presets-json', nextJson);
+      setActiveProviderPresetId(active.id);
+      const updated = resolveActiveProviderPreset(nextJson, active.id, legacy);
+      mirrorProviderPresetToLegacyKeys(settings, updated);
+    });
     providerPresets = loadProviderPresets();
   };
 
@@ -448,8 +456,10 @@ export function buildPostProcessPage(
     if (!chosen) {
       return;
     }
-    setActiveProviderPresetId(chosen.id);
-    mirrorProviderPresetToLegacyKeys(settings, chosen);
+    withProviderSettingsWrite(() => {
+      setActiveProviderPresetId(chosen.id);
+      mirrorProviderPresetToLegacyKeys(settings, chosen);
+    });
     syncProviderUiFromSettings(false, true);
   });
 
@@ -576,9 +586,11 @@ export function buildPostProcessPage(
         },
         legacy,
       );
-      settings.set_string('postprocess-provider-presets-json', nextJson);
-      setActiveProviderPresetId(created.id);
-      mirrorProviderPresetToLegacyKeys(settings, created);
+      withProviderSettingsWrite(() => {
+        settings.set_string('postprocess-provider-presets-json', nextJson);
+        setActiveProviderPresetId(created.id);
+        mirrorProviderPresetToLegacyKeys(settings, created);
+      });
       syncProviderUiFromSettings(true, true);
     });
   });
@@ -599,7 +611,9 @@ export function buildPostProcessPage(
           name,
           legacy,
         );
-        settings.set_string('postprocess-provider-presets-json', nextJson);
+        withProviderSettingsWrite(() => {
+          settings.set_string('postprocess-provider-presets-json', nextJson);
+        });
         syncProviderUiFromSettings(true, false);
       },
     );
@@ -623,34 +637,51 @@ export function buildPostProcessPage(
       legacy,
     );
     void secretStore.deletePresetApiKey(active.id);
-    settings.set_string('postprocess-provider-presets-json', nextJson);
-    setActiveProviderPresetId(nextActiveId);
-    const nextActive = resolveActiveProviderPreset(nextJson, nextActiveId, legacy);
-    mirrorProviderPresetToLegacyKeys(settings, nextActive);
+    withProviderSettingsWrite(() => {
+      settings.set_string('postprocess-provider-presets-json', nextJson);
+      setActiveProviderPresetId(nextActiveId);
+      const nextActive = resolveActiveProviderPreset(nextJson, nextActiveId, legacy);
+      mirrorProviderPresetToLegacyKeys(settings, nextActive);
+    });
     syncProviderUiFromSettings(true, true);
   });
 
-  const providerPresetIdChangedId = settings.connect(
-    'changed::postprocess-provider-preset-id',
-    () => {
-      if (updatingProviderPresetIdInternally) {
-        return;
-      }
-      syncProviderUiFromSettings(false, true);
-    },
-  );
-  const providerPresetsJsonChangedId = settings.connect(
-    'changed::postprocess-provider-presets-json',
-    () => {
-      if (updatingProviderPresetIdInternally || syncingProviderUi) {
-        return;
-      }
-      syncProviderUiFromSettings(true, true);
-    },
-  );
+  const handleExternalProviderChange = (rebuildModel: boolean): void => {
+    if (writingProviderSettingsInternally || syncingProviderUi) {
+      return;
+    }
+    pendingApiKeySave = null;
+    if (apiKeySaveTimeoutId !== null) {
+      GLib.source_remove(apiKeySaveTimeoutId);
+      apiKeySaveTimeoutId = null;
+    }
+    syncProviderUiFromSettings(rebuildModel, true);
+  };
+
+  const providerSignalIds = [
+    settings.connect('changed::postprocess-provider-preset-id', () => {
+      handleExternalProviderChange(false);
+    }),
+    settings.connect('changed::postprocess-provider-presets-json', () => {
+      handleExternalProviderChange(true);
+    }),
+    settings.connect('changed::postprocess-provider', () => {
+      handleExternalProviderChange(true);
+    }),
+    settings.connect('changed::postprocess-base-url', () => {
+      handleExternalProviderChange(true);
+    }),
+    settings.connect('changed::postprocess-model', () => {
+      handleExternalProviderChange(true);
+    }),
+    settings.connect('changed::postprocess-thinking-level', () => {
+      handleExternalProviderChange(true);
+    }),
+  ];
   registerCleanup(() => {
-    settings.disconnect(providerPresetIdChangedId);
-    settings.disconnect(providerPresetsJsonChangedId);
+    for (const id of providerSignalIds) {
+      settings.disconnect(id);
+    }
   });
 
   const testRow = new Adw.ActionRow({ use_markup: false });
@@ -769,6 +800,16 @@ export function buildPostProcessPage(
   });
 
   let syncingPrompt = false;
+  let writingPromptSettingsInternally = false;
+
+  const withPromptSettingsWrite = (fn: () => void): void => {
+    writingPromptSettingsInternally = true;
+    try {
+      fn();
+    } finally {
+      writingPromptSettingsInternally = false;
+    }
+  };
 
   const getSelectedPreset = (): PromptPreset => {
     const activeId = settings.get_string('postprocess-prompt-id');
@@ -815,7 +856,9 @@ export function buildPostProcessPage(
       presetId,
       promptText,
     );
-    settings.set_string('postprocess-prompts-json', nextJson);
+    withPromptSettingsWrite(() => {
+      settings.set_string('postprocess-prompts-json', nextJson);
+    });
     presets = loadPromptPresets(settings);
     updatePresetActionButtons();
   };
@@ -888,8 +931,10 @@ export function buildPostProcessPage(
         name,
         currentPrompt,
       );
-      settings.set_string('postprocess-prompts-json', nextJson);
-      settings.set_string('postprocess-prompt-id', created.id);
+      withPromptSettingsWrite(() => {
+        settings.set_string('postprocess-prompts-json', nextJson);
+        settings.set_string('postprocess-prompt-id', created.id);
+      });
       syncPromptEditorFromSettings();
     });
   });
@@ -906,7 +951,9 @@ export function buildPostProcessPage(
         selected.id,
         name,
       );
-      settings.set_string('postprocess-prompts-json', nextJson);
+      withPromptSettingsWrite(() => {
+        settings.set_string('postprocess-prompts-json', nextJson);
+      });
       syncPromptEditorFromSettings();
     });
   });
@@ -926,8 +973,10 @@ export function buildPostProcessPage(
       selected.id,
       settings.get_string('postprocess-prompt-id'),
     );
-    settings.set_string('postprocess-prompts-json', nextJson);
-    settings.set_string('postprocess-prompt-id', nextActiveId);
+    withPromptSettingsWrite(() => {
+      settings.set_string('postprocess-prompts-json', nextJson);
+      settings.set_string('postprocess-prompt-id', nextActiveId);
+    });
     syncPromptEditorFromSettings();
   });
 
@@ -946,17 +995,23 @@ export function buildPostProcessPage(
     syncPromptEditorFromSettings();
   });
 
-  const promptIdChangedId = settings.connect('changed::postprocess-prompt-id', () => {
-    if (syncingPrompt) {
+  const handleExternalPromptChange = (rebuildModel: boolean): void => {
+    if (writingPromptSettingsInternally || syncingPrompt) {
       return;
     }
-    syncPromptEditorFromSettings(false);
+    pendingPromptSave = null;
+    if (promptSaveTimeoutId !== null) {
+      GLib.source_remove(promptSaveTimeoutId);
+      promptSaveTimeoutId = null;
+    }
+    syncPromptEditorFromSettings(rebuildModel);
+  };
+
+  const promptIdChangedId = settings.connect('changed::postprocess-prompt-id', () => {
+    handleExternalPromptChange(false);
   });
   const promptsJsonChangedId = settings.connect('changed::postprocess-prompts-json', () => {
-    if (syncingPrompt) {
-      return;
-    }
-    syncPromptEditorFromSettings(true);
+    handleExternalPromptChange(true);
   });
   registerCleanup(() => {
     settings.disconnect(promptIdChangedId);

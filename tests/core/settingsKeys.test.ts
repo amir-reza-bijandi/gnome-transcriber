@@ -53,4 +53,17 @@ describe('settingsKeys', () => {
     expect(hasModifiedSetting(['a', 'b'], (k) => k === 'b')).toBe(true);
     expect(hasModifiedSetting([], () => true)).toBe(false);
   });
+
+  it('keeps user selections out of section reset groups and resets legacy provider keys before presets JSON', () => {
+    expect(SETTINGS_GROUPS.languages).toEqual(['language-mode']);
+    expect(SETTINGS_GROUPS.postprocessPrompt).toEqual(['postprocess-prompts-json']);
+    expect(SETTINGS_GROUPS.postprocessProvider).not.toContain('postprocess-enabled');
+
+    const providerKeys = SETTINGS_GROUPS.postprocessProvider;
+    const presetsIdx = providerKeys.indexOf('postprocess-provider-presets-json');
+    expect(providerKeys.indexOf('postprocess-provider')).toBeLessThan(presetsIdx);
+    expect(providerKeys.indexOf('postprocess-base-url')).toBeLessThan(presetsIdx);
+    expect(providerKeys.indexOf('postprocess-model')).toBeLessThan(presetsIdx);
+    expect(providerKeys.indexOf('postprocess-thinking-level')).toBeLessThan(presetsIdx);
+  });
 });

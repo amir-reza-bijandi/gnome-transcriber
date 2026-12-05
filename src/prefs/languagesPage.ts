@@ -62,7 +62,7 @@ export function buildLanguagesPage(
     createGroupResetButton(
       settings,
       SETTINGS_GROUPS.languages,
-      { tooltip: 'Reset language mode and active pack to defaults' },
+      { tooltip: 'Reset language mode to default' },
       registerCleanup,
     ),
   );
