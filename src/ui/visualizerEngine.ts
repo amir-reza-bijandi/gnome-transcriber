@@ -7,8 +7,8 @@ export const VISUALIZER_HEIGHT = 24;
 const DOT_MATRIX_ROWS = 5;
 const ORBIT_COUNT = 7;
 const MAX_DT_SEC = 0.1;
-const NOISE_GATE = 0.018;
-const BASE_PEAK_ENVELOPE = 0.22;
+const NOISE_GATE = 0.02;
+const BASE_PEAK_ENVELOPE = 0.38;
 const TWO_PI = Math.PI * 2;
 const CAIRO_LINE_CAP_ROUND = 1;
 const CAIRO_LINE_JOIN_ROUND = 1;
@@ -145,17 +145,17 @@ export class VisualizerEngine {
     }
     const gainDenom = Math.max(BASE_PEAK_ENVELOPE, this.peakEnvelope);
 
-    const attackAlpha = 1 - Math.exp(-dt * 42);
-    const releaseAlpha = 1 - Math.exp(-dt * 14);
-    const peakDecay = dt * 0.95;
-    const phosphorDecay = Math.exp(-dt * 8.5);
-    const prevBlend = 1 - Math.exp(-dt * 10);
+    const attackAlpha = 1 - Math.exp(-dt * 30);
+    const releaseAlpha = 1 - Math.exp(-dt * 12);
+    const peakDecay = dt * 0.9;
+    const phosphorDecay = Math.exp(-dt * 8);
+    const prevBlend = 1 - Math.exp(-dt * 9);
 
     let sum = 0;
     for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
       const raw = this.targets[i] ?? 0;
       const gated = Math.max(0, raw - NOISE_GATE);
-      const boosted = gated <= 0 ? 0 : clampUnit((gated / gainDenom) ** 0.62);
+      const boosted = gated <= 0 ? 0 : clampUnit((gated / gainDenom) ** 0.78);
       const current = this.levels[i] ?? 0;
       const alpha = boosted >= current ? attackAlpha : releaseAlpha;
       const next = clampUnit(current + (boosted - current) * alpha);
@@ -170,13 +170,13 @@ export class VisualizerEngine {
       // Update symmetrical 5-row dot-matrix phosphor brightness.
       const col = this.phosphor[i];
       if (col) {
-        const activeHalfSpan = next * 2.85;
+        const activeHalfSpan = next * 2.45;
         for (let row = 0; row < DOT_MATRIX_ROWS; row++) {
           const distFromCenter = Math.abs(row - 2);
           const lit =
             distFromCenter === 0
               ? next > 0.03
-                ? Math.min(1, 0.45 + next * 0.8)
+                ? Math.min(1, 0.4 + next * 0.8)
                 : 0
               : clampUnit(activeHalfSpan - (distFromCenter - 0.55));
           const decayed = (col[row] ?? 0) * phosphorDecay;
@@ -190,7 +190,7 @@ export class VisualizerEngine {
     this.energy = clampUnit(this.energy + (avgEnergy - this.energy) * energyAlpha);
 
     // Advance phase slowly at idle and briskly when speaking so voice cadence is vivid.
-    this.phase = (this.phase + dt * (1.2 + this.energy * 5.2)) % 10000;
+    this.phase = (this.phase + dt * (1.2 + this.energy * 3.8)) % 10000;
 
     // Update pulse-orbit transient ripple rings.
     for (let o = 0; o < ORBIT_COUNT; o++) {
@@ -208,9 +208,9 @@ export class VisualizerEngine {
       const risingTransient = localEnergy - prevOrb;
       this.orbPrevEnergy[o] = localEnergy;
 
-      if (localEnergy > 0.22 && risingTransient > 0.03 && (this.orbPulseProgress[o] ?? 1) >= 0.55) {
+      if (localEnergy > 0.28 && risingTransient > 0.038 && (this.orbPulseProgress[o] ?? 1) >= 0.6) {
         this.orbPulseProgress[o] = 0;
-        this.orbPulseStrength[o] = Math.min(1, 0.55 + localEnergy * 0.55);
+        this.orbPulseStrength[o] = Math.min(1, 0.45 + localEnergy * 0.55);
       } else {
         const nextProgress = Math.min(1, (this.orbPulseProgress[o] ?? 1) + dt * 2.1);
         this.orbPulseProgress[o] = nextProgress;
@@ -265,7 +265,7 @@ export function generateDemoLevels(timeSec: number): number[] {
     const norm = (i / (VISUALIZER_BAR_COUNT - 1)) * 2 - 1;
     const arch = 1.0 - 0.34 * norm * norm;
     const ripple = 0.52 + 0.3 * Math.sin(t * 6.2 + i * 0.62) + 0.18 * Math.cos(t * 9.6 - i * 0.88);
-    bars[i] = clampUnit(phraseGate * syllable * arch * ripple * 0.32);
+    bars[i] = clampUnit(phraseGate * syllable * arch * ripple * 0.48);
   }
   return bars;
 }

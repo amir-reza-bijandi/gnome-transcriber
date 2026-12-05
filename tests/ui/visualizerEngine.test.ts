@@ -127,16 +127,24 @@ describe('VisualizerEngine', () => {
     }
     expect(engine.getSnapshot().energy).toBeLessThan(0.05);
 
-    // Typical conversational mic output from meter.rs (~0.08..0.14) should drive strong motion.
+    // Typical conversational mic output from meter.rs (~0.12) should drive clear, balanced motion
+    // with headroom left for louder speech.
     engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.12));
     for (let i = 0; i < 10; i++) {
       engine.step(1 / 60);
     }
     const speaking = engine.getSnapshot();
-    expect(speaking.energy).toBeGreaterThan(0.45);
-    // Outer dot-matrix rows (row 1 and 3, adjacent to center row 2) should clearly light up.
-    expect(speaking.phosphor[8]?.[1] ?? 0).toBeGreaterThan(0.35);
-    expect(speaking.phosphor[8]?.[3] ?? 0).toBeGreaterThan(0.35);
+    expect(speaking.energy).toBeGreaterThan(0.28);
+    expect(speaking.energy).toBeLessThan(0.6);
+    expect(speaking.phosphor[8]?.[1] ?? 0).toBeGreaterThan(0.25);
+    expect(speaking.phosphor[8]?.[3] ?? 0).toBeGreaterThan(0.25);
+
+    // Louder emphasis (~0.35) should climb noticeably higher than normal speech.
+    engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.35));
+    for (let i = 0; i < 10; i++) {
+      engine.step(1 / 60);
+    }
+    expect(engine.getSnapshot().energy).toBeGreaterThan(0.75);
   });
 
   it('clamps extreme or negative dtSec without producing NaN', () => {
