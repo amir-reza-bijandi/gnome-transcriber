@@ -24,8 +24,6 @@ const DEFAULT_ACCENT_COLOR: RgbaColor = {
 
 const PILL_BOTTOM_MARGIN = 56;
 const PILL_TOP_MARGIN = 48;
-const ERROR_AUTO_HIDE_MS = 3500;
-const MAX_ERROR_MESSAGE_LENGTH = 96;
 const DEFAULT_LIVE_PREVIEW_MAX_LINES = 3;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
@@ -34,13 +32,14 @@ const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
+const STAGE_SWITCH_DURATION_MS = 140;
+const STAGE_SLIDE_OFFSET_PX = 6;
 
 const STATE_STYLE_CLASSES = [
   'transcriber-pill-recording',
   'transcriber-pill-transcribing',
   'transcriber-pill-postprocessing',
   'transcriber-pill-outputting',
-  'transcriber-pill-error',
 ] as const;
 
 const RTL_CHAR_REGEX =
@@ -95,26 +94,20 @@ function formatPreviewMarkup(committed: string, draft: string): string {
   return `<span line_height="${PREVIEW_LINE_HEIGHT_FACTOR}">${inner}</span>`;
 }
 
-function truncateText(text: string, maxLength: number): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
-}
-
 /**
- * Floating GNOME Shell pill overlay showing recording status, 16-bar voice activity meter,
- * optional live streaming preview (with RTL/LTR detection), and processing/error states.
+ * Floating GNOME Shell pill overlay showing recording status, voice activity meter,
+ * optional live streaming preview (with RTL/LTR detection), and processing states.
  */
 export class FloatingPill {
   private readonly container: St.BoxLayout;
   private readonly pillBox: St.BoxLayout;
+  private readonly leadingSlot: St.Widget;
+  private readonly contentSlot: St.Widget;
   private readonly icon: St.Icon;
   private readonly spinner: Animation.Spinner;
   private readonly visualizerArea: St.DrawingArea;
   private readonly visualizerEngine = new VisualizerEngine();
-  private readonly statusLabel: St.Label;
+  private readonly statusLabels: [St.Label, St.Label];
   private readonly closeButton: St.Button;
   private readonly onCancel?: () => void;
   private readonly previewBox: St.BoxLayout;
@@ -128,8 +121,10 @@ export class FloatingPill {
   private lastCommitted = '';
   private lastDraft = '';
   private isShowing = false;
+  private activeLeadingActor: Clutter.Actor | null = null;
+  private activeContentActor: Clutter.Actor | null = null;
+  private activeStatusIndex: 0 | 1 = 0;
 
-  private errorHideTimerId: number | null = null;
   private animationTimerId: number | null = null;
   private lastFrameTimeUs: number | null = null;
   private repaintId: number | null = null;
@@ -168,24 +163,45 @@ export class FloatingPill {
       y_align: Clutter.ActorAlign.CENTER,
     });
 
+    this.leadingSlot = new St.Widget({
+      style_class: 'transcriber-pill-leading-slot',
+      layout_manager: new Clutter.BinLayout(),
+      clip_to_allocation: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+
     this.icon = new St.Icon({
       icon_name: 'audio-input-microphone-symbolic',
       icon_size: 16,
       style_class: 'transcriber-pill-icon',
+      x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
     });
-    this.pillBox.add_child(this.icon);
+    this.leadingSlot.add_child(this.icon);
 
     this.spinner = new Animation.Spinner(16, {
       animate: false,
       hideOnStop: true,
     });
+    this.spinner.x_align = Clutter.ActorAlign.CENTER;
     this.spinner.y_align = Clutter.ActorAlign.CENTER;
-    this.pillBox.add_child(this.spinner);
+    this.leadingSlot.add_child(this.spinner);
+    this.pillBox.add_child(this.leadingSlot);
+
+    this.contentSlot = new St.Widget({
+      style_class: 'transcriber-pill-content-slot',
+      layout_manager: new Clutter.BinLayout(),
+      clip_to_allocation: true,
+      x_expand: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    });
 
     this.visualizerArea = new St.DrawingArea({
       style_class: 'transcriber-pill-visualizer',
+      x_align: Clutter.ActorAlign.CENTER,
       y_align: Clutter.ActorAlign.CENTER,
+      visible: false,
     });
     this.repaintId = this.visualizerArea.connect('repaint', (area: St.DrawingArea) => {
       if (this.destroyed) {
@@ -218,17 +234,24 @@ export class FloatingPill {
         cr.$dispose?.();
       }
     });
-    this.pillBox.add_child(this.visualizerArea);
+    this.contentSlot.add_child(this.visualizerArea);
 
-    this.statusLabel = new St.Label({
-      text: '',
-      style_class: 'transcriber-pill-status',
-      y_align: Clutter.ActorAlign.CENTER,
-      visible: false,
-    });
-    this.statusLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-    this.statusLabel.clutter_text.single_line_mode = true;
-    this.pillBox.add_child(this.statusLabel);
+    const createStatusLabel = (): St.Label => {
+      const label = new St.Label({
+        text: '',
+        style_class: 'transcriber-pill-status',
+        x_align: Clutter.ActorAlign.CENTER,
+        y_align: Clutter.ActorAlign.CENTER,
+        visible: false,
+      });
+      label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+      label.clutter_text.single_line_mode = true;
+      return label;
+    };
+    this.statusLabels = [createStatusLabel(), createStatusLabel()];
+    this.contentSlot.add_child(this.statusLabels[0]);
+    this.contentSlot.add_child(this.statusLabels[1]);
+    this.pillBox.add_child(this.contentSlot);
 
     this.closeButton = new St.Button({
       style_class: 'transcriber-pill-close',
@@ -244,10 +267,7 @@ export class FloatingPill {
       if (this.destroyed) {
         return;
       }
-      if (this.state === 'ERROR') {
-        this.clearErrorTimer();
-        this.hideOverlay();
-      } else if (
+      if (
         this.state === 'RECORDING' ||
         this.state === 'TRANSCRIBING' ||
         this.state === 'POST_PROCESSING'
@@ -294,23 +314,21 @@ export class FloatingPill {
     }
 
     this.state = state;
-    this.clearErrorTimer();
 
-    if (state === 'IDLE' || state === 'OUTPUTTING') {
+    if (state === 'IDLE' || state === 'OUTPUTTING' || state === 'ERROR') {
       this.hideOverlay();
       return;
     }
 
+    const shouldAnimateStage = this.isShowing && this.container.visible;
     this.clearStateClasses();
 
     switch (state) {
       case 'RECORDING': {
         this.pillBox.add_style_class_name('transcriber-pill-recording');
-        this.spinner.stop();
         this.icon.icon_name = 'audio-input-microphone-symbolic';
-        this.icon.show();
-        this.visualizerArea.show();
-        this.statusLabel.hide();
+        this.transitionSlotActor('leading', this.icon, shouldAnimateStage);
+        this.transitionSlotActor('content', this.visualizerArea, shouldAnimateStage);
         this.closeButton.show();
         this.resetVisualizer();
         this.clearLivePreview();
@@ -318,43 +336,22 @@ export class FloatingPill {
       }
       case 'TRANSCRIBING': {
         this.pillBox.add_style_class_name('transcriber-pill-transcribing');
-        this.icon.hide();
         this.spinner.play();
+        this.transitionSlotActor('leading', this.spinner, shouldAnimateStage);
         this.stopAnimationLoop();
-        this.visualizerArea.hide();
         this.previewBox.hide();
-        this.statusLabel.text = message?.trim() || 'Transcribing';
-        this.statusLabel.show();
+        this.showStatusText(message?.trim() || 'Transcribing', shouldAnimateStage);
         this.closeButton.show();
         break;
       }
       case 'POST_PROCESSING': {
         this.pillBox.add_style_class_name('transcriber-pill-postprocessing');
-        this.icon.hide();
         this.spinner.play();
+        this.transitionSlotActor('leading', this.spinner, shouldAnimateStage);
         this.stopAnimationLoop();
-        this.visualizerArea.hide();
         this.previewBox.hide();
-        this.statusLabel.text = message?.trim() || 'Refining';
-        this.statusLabel.show();
+        this.showStatusText(message?.trim() || 'Refining', shouldAnimateStage);
         this.closeButton.show();
-        break;
-      }
-      case 'ERROR': {
-        this.pillBox.add_style_class_name('transcriber-pill-error');
-        this.spinner.stop();
-        this.icon.icon_name = 'dialog-error-symbolic';
-        this.icon.show();
-        this.stopAnimationLoop();
-        this.visualizerArea.hide();
-        this.previewBox.hide();
-        this.statusLabel.text = truncateText(
-          message?.trim() || 'Transcription failed',
-          MAX_ERROR_MESSAGE_LENGTH,
-        );
-        this.statusLabel.show();
-        this.closeButton.show();
-        this.scheduleErrorAutoHide();
         break;
       }
     }
@@ -435,12 +432,12 @@ export class FloatingPill {
     }
     this.destroyed = true;
 
-    this.clearErrorTimer();
     this.stopAnimationLoop();
     this.spinner.stop();
     this.container.remove_all_transitions();
     this.pillBox.remove_all_transitions();
     this.previewBox.remove_all_transitions();
+    this.resetSlotTransitions();
 
     if (this.repaintId !== null) {
       this.visualizerArea.disconnect(this.repaintId);
@@ -640,26 +637,122 @@ export class FloatingPill {
     return DEFAULT_ACCENT_COLOR;
   }
 
-  private clearStateClasses(): void {
-    for (const cls of STATE_STYLE_CLASSES) {
-      this.pillBox.remove_style_class_name(cls);
+  private getSlotActors(slot: 'leading' | 'content'): Clutter.Actor[] {
+    return slot === 'leading'
+      ? [this.icon, this.spinner]
+      : [this.visualizerArea, this.statusLabels[0], this.statusLabels[1]];
+  }
+
+  private getActiveSlotActor(slot: 'leading' | 'content'): Clutter.Actor | null {
+    return slot === 'leading' ? this.activeLeadingActor : this.activeContentActor;
+  }
+
+  private setActiveSlotActor(slot: 'leading' | 'content', actor: Clutter.Actor | null): void {
+    if (slot === 'leading') {
+      this.activeLeadingActor = actor;
+    } else {
+      this.activeContentActor = actor;
     }
   }
 
-  private scheduleErrorAutoHide(): void {
-    this.errorHideTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ERROR_AUTO_HIDE_MS, () => {
-      this.errorHideTimerId = null;
-      if (!this.destroyed && this.state === 'ERROR') {
-        this.hideOverlay();
+  private hideSlotActor(actor: Clutter.Actor): void {
+    actor.remove_all_transitions();
+    actor.opacity = 255;
+    actor.translation_y = 0;
+    if (actor === this.spinner) {
+      this.spinner.stop();
+    } else {
+      actor.hide();
+    }
+  }
+
+  private resetSlotTransitions(): void {
+    for (const actor of [...this.getSlotActors('leading'), ...this.getSlotActors('content')]) {
+      actor.remove_all_transitions();
+      actor.opacity = 255;
+      actor.translation_y = 0;
+    }
+  }
+
+  private transitionSlotActor(
+    slot: 'leading' | 'content',
+    next: Clutter.Actor,
+    animate: boolean,
+  ): void {
+    const current = this.getActiveSlotActor(slot);
+    if (current === next) {
+      next.remove_all_transitions();
+      next.opacity = 255;
+      next.translation_y = 0;
+      next.show();
+      return;
+    }
+
+    this.setActiveSlotActor(slot, next);
+
+    if (!animate || !current) {
+      for (const actor of this.getSlotActors(slot)) {
+        if (actor !== next) {
+          this.hideSlotActor(actor);
+        }
       }
-      return GLib.SOURCE_REMOVE;
+      next.remove_all_transitions();
+      next.opacity = 255;
+      next.translation_y = 0;
+      next.show();
+      return;
+    }
+
+    for (const actor of this.getSlotActors(slot)) {
+      if (actor !== current && actor !== next) {
+        this.hideSlotActor(actor);
+      }
+    }
+
+    current.remove_all_transitions();
+    current.ease({
+      opacity: 0,
+      translationY: -STAGE_SLIDE_OFFSET_PX,
+      duration: STAGE_SWITCH_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+      onComplete: () => {
+        if (this.destroyed || this.getActiveSlotActor(slot) === current) {
+          return;
+        }
+        this.hideSlotActor(current);
+      },
+    });
+
+    next.remove_all_transitions();
+    next.opacity = 0;
+    next.translation_y = STAGE_SLIDE_OFFSET_PX;
+    next.show();
+    next.ease({
+      opacity: 255,
+      translationY: 0,
+      duration: STAGE_SWITCH_DURATION_MS,
+      mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
   }
 
-  private clearErrorTimer(): void {
-    if (this.errorHideTimerId !== null) {
-      GLib.Source.remove(this.errorHideTimerId);
-      this.errorHideTimerId = null;
+  private showStatusText(text: string, animate: boolean): void {
+    const currentLabel = this.statusLabels[this.activeStatusIndex];
+    if (this.activeContentActor === currentLabel) {
+      if (currentLabel.text === text) {
+        this.transitionSlotActor('content', currentLabel, animate);
+        return;
+      }
+      this.activeStatusIndex = this.activeStatusIndex === 0 ? 1 : 0;
+    }
+
+    const nextLabel = this.statusLabels[this.activeStatusIndex];
+    nextLabel.text = text;
+    this.transitionSlotActor('content', nextLabel, animate);
+  }
+
+  private clearStateClasses(): void {
+    for (const cls of STATE_STYLE_CLASSES) {
+      this.pillBox.remove_style_class_name(cls);
     }
   }
 
@@ -705,6 +798,9 @@ export class FloatingPill {
     }
     this.stopAnimationLoop();
     if (!this.isShowing && !this.container.visible) {
+      this.activeLeadingActor = null;
+      this.activeContentActor = null;
+      this.resetSlotTransitions();
       this.spinner.stop();
       this.resetVisualizer();
       this.clearLivePreview();
@@ -720,6 +816,9 @@ export class FloatingPill {
       onComplete: () => {
         if (!this.destroyed && !this.isShowing) {
           this.container.hide();
+          this.activeLeadingActor = null;
+          this.activeContentActor = null;
+          this.resetSlotTransitions();
           this.spinner.stop();
           this.resetVisualizer();
           this.clearLivePreview();
@@ -729,7 +828,12 @@ export class FloatingPill {
   }
 
   private syncVisibilityAndPosition(): void {
-    if (this.position === 'hidden' || this.state === 'IDLE' || this.state === 'OUTPUTTING') {
+    if (
+      this.position === 'hidden' ||
+      this.state === 'IDLE' ||
+      this.state === 'OUTPUTTING' ||
+      this.state === 'ERROR'
+    ) {
       this.hideOverlay();
       return;
     }

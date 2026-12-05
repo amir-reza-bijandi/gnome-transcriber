@@ -3,6 +3,8 @@
 }
 
 .transcriber-pill {
+  width: 204px;
+  height: 40px;
   border-radius: 999px;
   padding: 8px 8px 8px 16px;
   margin: 0;
@@ -25,9 +27,13 @@
   color: inherit;
 }
 
-.transcriber-pill-error .transcriber-pill-icon,
-.transcriber-pill-error .transcriber-pill-status {
-  color: #e01b24;
+.transcriber-pill-leading-slot {
+  width: 16px;
+  height: 24px;
+}
+
+.transcriber-pill-content-slot {
+  height: 24px;
 }
 
 .transcriber-pill-visualizer {
@@ -37,7 +43,7 @@
 }
 
 .transcriber-pill-status {
-  max-width: 360px;
+  text-align: center;
   font-size: 13px;
   font-weight: 500;
 }
