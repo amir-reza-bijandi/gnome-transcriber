@@ -10,6 +10,7 @@ import {
   formatHistoryProviderMeta,
   getHistoryBadge,
   getHistoryPostProcessAction,
+  getHistoryProcessedPaneTitle,
 } from '../core/historyPresentation.js';
 import type { HistoryEntry } from '../core/types.js';
 import type { PostProcessor } from '../postprocess/index.js';
@@ -338,6 +339,7 @@ export function buildHistoryPage(
     });
 
     if (hasProcessed) {
+      const processedTitle = getHistoryProcessedPaneTitle(entry);
       const columnsBox = new Gtk.Box({
         orientation: Gtk.Orientation.HORIZONTAL,
         spacing: 12,
@@ -346,9 +348,9 @@ export function buildHistoryPage(
       });
       columnsBox.append(
         buildBoundedTextPane(
-          'Processed',
+          processedTitle,
           entry.processedText!,
-          makeCopyOptions('Copy processed text', entry.processedText!),
+          makeCopyOptions(`Copy ${processedTitle.toLowerCase()} text`, entry.processedText!),
         ),
       );
       columnsBox.append(
