@@ -134,7 +134,7 @@ export class FloatingPill {
   private destroyed = false;
 
   constructor(options: FloatingPillOptions = {}) {
-    this.position = options.position ?? 'bottom';
+    this.position = options.position ?? 'top';
     this.visualizerStyle = options.visualizerStyle ?? 'bars';
     if (options.visualizerSensitivity !== undefined) {
       this.visualizerEngine.setSensitivity(options.visualizerSensitivity);

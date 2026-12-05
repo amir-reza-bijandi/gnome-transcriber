@@ -84,7 +84,7 @@
         <choice value="top"/>
         <choice value="hidden"/>
       </choices>
-      <default>'bottom'</default>
+      <default>'top'</default>
       <summary>Floating pill position</summary>
       <description>Screen anchor position for the floating dictation pill.</description>
     </key>

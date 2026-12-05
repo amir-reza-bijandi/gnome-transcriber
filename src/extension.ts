@@ -437,10 +437,10 @@ export default class TranscriberExtension extends Extension {
 
   private readPillPosition(): PillPosition {
     const raw = this.settings?.get_string('pill-position');
-    if (raw === 'top' || raw === 'hidden') {
+    if (raw === 'bottom' || raw === 'hidden') {
       return raw;
     }
-    return 'bottom';
+    return 'top';
   }
 
   private readPillVisualizerStyle(): PillVisualizerStyle {
