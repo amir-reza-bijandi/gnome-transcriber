@@ -20,6 +20,7 @@ fi
 
 XDG_CONFIG_HOME="$session_dir/config" XDG_DATA_HOME="$session_dir/data" \
   dbus-run-session -- bash -eu -c '
+    gsettings set org.gnome.desktop.interface color-scheme prefer-dark
     gsettings set org.gnome.shell enabled-extensions "$1"
     exec gnome-shell --devkit --wayland
   ' bash "['transcriber@arb']"
