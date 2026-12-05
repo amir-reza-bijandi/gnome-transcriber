@@ -16,6 +16,7 @@ import {
   QUICK_TRANSLATION_LANGUAGES,
   resolveTranslationLanguage,
 } from '../postprocess/translationLanguages.js';
+import { installSnappedSubMenuAnimation } from './subMenuAnimation.js';
 
 const MAX_RECENT_HISTORY = 5;
 const MAX_HISTORY_LABEL_LENGTH = 44;
@@ -125,18 +126,6 @@ function formatRelativeAge(timestamp: string): string {
   }
   const diffDays = Math.floor(diffHours / 24);
   return `${diffDays}d`;
-}
-
-function disableSubMenuAnimation(subMenuItem: PopupMenu.PopupSubMenuMenuItem): void {
-  const subMenu = subMenuItem.menu;
-  const origOpen = subMenu.open.bind(subMenu);
-  const origClose = subMenu.close.bind(subMenu);
-  subMenu.open = () => {
-    origOpen(BoxPointer.PopupAnimation.NONE);
-  };
-  subMenu.close = () => {
-    origClose(BoxPointer.PopupAnimation.NONE);
-  };
 }
 
 class PanelIndicatorImpl extends PanelMenu.Button {
@@ -302,7 +291,7 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     });
 
     this._languageSubMenu = new PopupMenu.PopupSubMenuMenuItem('Language');
-    disableSubMenuAnimation(this._languageSubMenu);
+    installSnappedSubMenuAnimation(this._languageSubMenu);
 
     const postProcessEnabled = this._settings.get_boolean('postprocess-enabled');
     this._postProcessSwitch = new PopupMenu.PopupSwitchMenuItem('Refining', postProcessEnabled);
@@ -323,12 +312,12 @@ class PanelIndicatorImpl extends PanelMenu.Button {
     });
 
     this._translateLangSubMenu = new PopupMenu.PopupSubMenuMenuItem('Translate To');
-    disableSubMenuAnimation(this._translateLangSubMenu);
+    installSnappedSubMenuAnimation(this._translateLangSubMenu);
 
     this._promptPresetSubMenu = new PopupMenu.PopupSubMenuMenuItem('Prompt Preset');
-    disableSubMenuAnimation(this._promptPresetSubMenu);
+    installSnappedSubMenuAnimation(this._promptPresetSubMenu);
     this._providerPresetSubMenu = new PopupMenu.PopupSubMenuMenuItem('Provider');
-    disableSubMenuAnimation(this._providerPresetSubMenu);
+    installSnappedSubMenuAnimation(this._providerPresetSubMenu);
 
     this._historySection = new PopupMenu.PopupMenuSection();
 
