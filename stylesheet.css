@@ -93,10 +93,9 @@
   width: 1px;
   height: 14px;
   background-color: rgba(255, 255, 255, 0.35);
-  margin: 0 2px;
 }
 
-.panel-button .transcriber-panel-badge {
+#panel .panel-button .transcriber-panel-idle-box .system-status-icon {
   padding: 0;
 }
 
