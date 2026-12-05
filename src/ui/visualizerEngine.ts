@@ -7,6 +7,8 @@ export const VISUALIZER_HEIGHT = 24;
 const DOT_MATRIX_ROWS = 5;
 const ORBIT_COUNT = 7;
 const MAX_DT_SEC = 0.1;
+const NOISE_GATE = 0.018;
+const BASE_PEAK_ENVELOPE = 0.22;
 const TWO_PI = Math.PI * 2;
 const CAIRO_LINE_CAP_ROUND = 1;
 const CAIRO_LINE_JOIN_ROUND = 1;
@@ -108,6 +110,7 @@ export class VisualizerEngine {
   private readonly orbPrevEnergy = new Array<number>(ORBIT_COUNT).fill(0);
   private readonly orbPulseProgress = new Array<number>(ORBIT_COUNT).fill(1);
   private readonly orbPulseStrength = new Array<number>(ORBIT_COUNT).fill(0);
+  private peakEnvelope = BASE_PEAK_ENVELOPE;
   private energy = 0;
   private phase = 0;
 
@@ -123,18 +126,39 @@ export class VisualizerEngine {
       return;
     }
 
-    const attackAlpha = 1 - Math.exp(-dt * 24);
-    const releaseAlpha = 1 - Math.exp(-dt * 11);
-    const peakDecay = dt * 0.85;
-    const phosphorDecay = Math.exp(-dt * 7.5);
-    const prevBlend = 1 - Math.exp(-dt * 8);
+    // Track adaptive peak envelope so normal conversational mic levels (~0.08..0.25)
+    // drive full, expressive motion while loud peaks still stay well-behaved.
+    let rawMax = 0;
+    for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
+      const raw = this.targets[i] ?? 0;
+      if (raw > rawMax) {
+        rawMax = raw;
+      }
+    }
+    const gatedPeak = Math.max(0, rawMax - NOISE_GATE);
+    if (gatedPeak > this.peakEnvelope) {
+      const envAttack = 1 - Math.exp(-dt * 8);
+      this.peakEnvelope += (gatedPeak - this.peakEnvelope) * envAttack;
+    } else {
+      const envRelease = 1 - Math.exp(-dt * 0.45);
+      this.peakEnvelope += (BASE_PEAK_ENVELOPE - this.peakEnvelope) * envRelease;
+    }
+    const gainDenom = Math.max(BASE_PEAK_ENVELOPE, this.peakEnvelope);
+
+    const attackAlpha = 1 - Math.exp(-dt * 42);
+    const releaseAlpha = 1 - Math.exp(-dt * 14);
+    const peakDecay = dt * 0.95;
+    const phosphorDecay = Math.exp(-dt * 8.5);
+    const prevBlend = 1 - Math.exp(-dt * 10);
 
     let sum = 0;
     for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
-      const target = this.targets[i] ?? 0;
+      const raw = this.targets[i] ?? 0;
+      const gated = Math.max(0, raw - NOISE_GATE);
+      const boosted = gated <= 0 ? 0 : clampUnit((gated / gainDenom) ** 0.62);
       const current = this.levels[i] ?? 0;
-      const alpha = target >= current ? attackAlpha : releaseAlpha;
-      const next = clampUnit(current + (target - current) * alpha);
+      const alpha = boosted >= current ? attackAlpha : releaseAlpha;
+      const next = clampUnit(current + (boosted - current) * alpha);
       this.prevLevels[i] =
         (this.prevLevels[i] ?? 0) + (current - (this.prevLevels[i] ?? 0)) * prevBlend;
       this.levels[i] = next;
@@ -146,13 +170,13 @@ export class VisualizerEngine {
       // Update symmetrical 5-row dot-matrix phosphor brightness.
       const col = this.phosphor[i];
       if (col) {
-        const activeHalfSpan = next * 2.35;
+        const activeHalfSpan = next * 2.85;
         for (let row = 0; row < DOT_MATRIX_ROWS; row++) {
           const distFromCenter = Math.abs(row - 2);
           const lit =
             distFromCenter === 0
-              ? next > 0.04
-                ? Math.min(1, 0.35 + next * 0.85)
+              ? next > 0.03
+                ? Math.min(1, 0.45 + next * 0.8)
                 : 0
               : clampUnit(activeHalfSpan - (distFromCenter - 0.55));
           const decayed = (col[row] ?? 0) * phosphorDecay;
@@ -165,8 +189,8 @@ export class VisualizerEngine {
     const energyAlpha = avgEnergy >= this.energy ? attackAlpha : releaseAlpha;
     this.energy = clampUnit(this.energy + (avgEnergy - this.energy) * energyAlpha);
 
-    // Advance phase faster when speaking so waves feel responsive to cadence.
-    this.phase = (this.phase + dt * (1.8 + this.energy * 3.4)) % 10000;
+    // Advance phase slowly at idle and briskly when speaking so voice cadence is vivid.
+    this.phase = (this.phase + dt * (1.2 + this.energy * 5.2)) % 10000;
 
     // Update pulse-orbit transient ripple rings.
     for (let o = 0; o < ORBIT_COUNT; o++) {
@@ -184,15 +208,11 @@ export class VisualizerEngine {
       const risingTransient = localEnergy - prevOrb;
       this.orbPrevEnergy[o] = localEnergy;
 
-      if (
-        localEnergy > 0.32 &&
-        risingTransient > 0.045 &&
-        (this.orbPulseProgress[o] ?? 1) >= 0.65
-      ) {
+      if (localEnergy > 0.22 && risingTransient > 0.03 && (this.orbPulseProgress[o] ?? 1) >= 0.55) {
         this.orbPulseProgress[o] = 0;
-        this.orbPulseStrength[o] = Math.min(1, 0.45 + localEnergy * 0.65);
+        this.orbPulseStrength[o] = Math.min(1, 0.55 + localEnergy * 0.55);
       } else {
-        const nextProgress = Math.min(1, (this.orbPulseProgress[o] ?? 1) + dt * 1.9);
+        const nextProgress = Math.min(1, (this.orbPulseProgress[o] ?? 1) + dt * 2.1);
         this.orbPulseProgress[o] = nextProgress;
       }
     }
@@ -209,6 +229,7 @@ export class VisualizerEngine {
     this.orbPrevEnergy.fill(0);
     this.orbPulseProgress.fill(1);
     this.orbPulseStrength.fill(0);
+    this.peakEnvelope = BASE_PEAK_ENVELOPE;
     this.energy = 0;
     this.phase = 0;
   }
@@ -234,17 +255,17 @@ export class VisualizerEngine {
  */
 export function generateDemoLevels(timeSec: number): number[] {
   const t = Number.isFinite(timeSec) ? timeSec : 0;
-  // Simulate phrasing: spoken bursts separated by short pauses.
-  const phraseCycle = ((t % 3.4) + 3.4) % 3.4;
-  const phraseGate = phraseCycle < 2.55 ? Math.sin((phraseCycle / 2.55) * Math.PI) ** 0.55 : 0.04;
-  const syllable = 0.52 + 0.48 * Math.sin(t * 7.2) * Math.cos(t * 2.9);
+  // Simulate natural dictation phrasing: clear spoken bursts separated by quiet pauses.
+  const phraseCycle = ((t % 3.2) + 3.2) % 3.2;
+  const phraseGate = phraseCycle < 2.25 ? Math.sin((phraseCycle / 2.25) * Math.PI) ** 0.5 : 0;
+  const syllable = Math.max(0, 0.45 + 0.55 * Math.sin(t * 7.8) * Math.cos(t * 3.1));
 
   const bars = new Array<number>(VISUALIZER_BAR_COUNT);
   for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
     const norm = (i / (VISUALIZER_BAR_COUNT - 1)) * 2 - 1;
-    const arch = 1.0 - 0.36 * norm * norm;
-    const ripple = 0.55 + 0.28 * Math.sin(t * 5.6 + i * 0.58) + 0.17 * Math.cos(t * 9.1 - i * 0.85);
-    bars[i] = clampUnit(phraseGate * syllable * arch * ripple * 1.15);
+    const arch = 1.0 - 0.34 * norm * norm;
+    const ripple = 0.52 + 0.3 * Math.sin(t * 6.2 + i * 0.62) + 0.18 * Math.cos(t * 9.6 - i * 0.88);
+    bars[i] = clampUnit(phraseGate * syllable * arch * ripple * 0.32);
   }
   return bars;
 }
@@ -278,17 +299,16 @@ function drawBars(
   const barWidth = Math.max(2, (width - gap * (count - 1)) / count);
   const totalWidth = barWidth * count + gap * (count - 1);
   const startX = (width - totalWidth) / 2;
-  const minHeight = 3.5;
-  const maxHeight = Math.max(minHeight, height - 2);
+  const minHeight = 2.5;
+  const maxHeight = Math.max(minHeight, height - 1.5);
   const midY = height / 2;
 
   for (let i = 0; i < count; i++) {
     const level = snapshot.levels[i] ?? 0;
-    const idlePulse = 0.03 * (0.5 + 0.5 * Math.sin(snapshot.phase * 1.4 + i * 0.45));
-    const h = minHeight + Math.min(1, level + idlePulse) * (maxHeight - minHeight);
+    const h = minHeight + level * (maxHeight - minHeight);
     const x = startX + i * (barWidth + gap);
     const y = midY - h / 2;
-    const alpha = accent.a * (0.42 + 0.58 * level);
+    const alpha = accent.a * (0.28 + 0.72 * level);
 
     cr.setSourceRGBA(accent.r, accent.g, accent.b, alpha);
     drawRoundedRect(cr, x, y, barWidth, h, barWidth / 2);
@@ -366,7 +386,7 @@ function drawLiquidWave(
   accent: RgbaColor,
 ): void {
   const midY = height / 2;
-  const maxAmp = height * 0.44;
+  const maxAmp = height * 0.48;
   const segments = 36;
   const layers = [
     {
@@ -374,26 +394,26 @@ function drawLiquidWave(
       speed: 1.0,
       phaseShift: 0,
       ampScale: 1.0,
-      strokeAlpha: 0.92,
-      fillAlpha: 0.18,
-      lineWidth: 1.7,
+      strokeAlpha: 0.96,
+      fillAlpha: 0.26,
+      lineWidth: 1.8,
     },
     {
       freq: 2.6,
-      speed: -1.35,
+      speed: -1.4,
       phaseShift: 1.9,
-      ampScale: 0.76,
-      strokeAlpha: 0.56,
-      fillAlpha: 0.12,
-      lineWidth: 1.3,
+      ampScale: 0.78,
+      strokeAlpha: 0.62,
+      fillAlpha: 0.16,
+      lineWidth: 1.35,
     },
     {
       freq: 3.5,
-      speed: 1.8,
+      speed: 1.85,
       phaseShift: 3.7,
-      ampScale: 0.52,
-      strokeAlpha: 0.36,
-      fillAlpha: 0.08,
+      ampScale: 0.55,
+      strokeAlpha: 0.4,
+      fillAlpha: 0.1,
       lineWidth: 1.0,
     },
   ] as const;
@@ -408,10 +428,10 @@ function drawLiquidWave(
     for (let s = 0; s <= segments; s++) {
       const u = s / segments;
       const x = u * width;
-      const window = Math.sin(u * Math.PI) ** 1.35;
+      const window = Math.sin(u * Math.PI) ** 1.25;
       const localLevel = sampleInterpolatedLevel(snapshot.levels, u);
       const amp =
-        (0.09 + localLevel * 0.72 + snapshot.energy * 0.25) * maxAmp * layer.ampScale * window;
+        (0.03 + localLevel * 0.82 + snapshot.energy * 0.2) * maxAmp * layer.ampScale * window;
       const wave = Math.sin(
         u * TWO_PI * layer.freq + snapshot.phase * layer.speed + layer.phaseShift,
       );
@@ -450,22 +470,21 @@ function buildOscilloscopePoints(
   height: number,
   levels: readonly number[],
   phase: number,
-  energy: number,
 ): { x: number; y: number }[] {
   const midY = height / 2;
-  const maxAmp = height * 0.44;
+  const maxAmp = height * 0.46;
   const pts: { x: number; y: number }[] = [{ x: 1, y: midY }];
   const innerWidth = Math.max(1, width - 2);
 
   for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
     const u = (i + 0.5) / VISUALIZER_BAR_COUNT;
     const x = 1 + u * innerWidth;
-    const window = Math.sin(u * Math.PI) ** 0.75;
+    const window = Math.sin(u * Math.PI) ** 0.65;
     const level = levels[i] ?? 0;
     const carrier =
-      Math.sin(i * 1.45 + phase * 3.1) * 0.72 + Math.cos(i * 0.7 - phase * 1.9) * 0.28;
-    const amp = (0.06 + level * 0.94) * maxAmp * window;
-    const y = midY + carrier * amp * (0.35 + 0.65 * Math.min(1, energy * 1.8 + level));
+      Math.sin(i * 1.55 + phase * 3.2) * 0.74 + Math.cos(i * 0.75 - phase * 2.1) * 0.26;
+    const amp = (0.025 + level * 0.975) * maxAmp * window;
+    const y = midY + carrier * amp;
     pts.push({ x, y });
   }
 
@@ -510,15 +529,8 @@ function drawOscilloscope(
     height,
     snapshot.prevLevels,
     snapshot.phase - 0.55,
-    snapshot.energy * 0.85,
   );
-  const mainPts = buildOscilloscopePoints(
-    width,
-    height,
-    snapshot.levels,
-    snapshot.phase,
-    snapshot.energy,
-  );
+  const mainPts = buildOscilloscopePoints(width, height, snapshot.levels, snapshot.phase);
 
   // Faint trailing echo line.
   traceSmoothSpline(cr, echoPts);
@@ -571,15 +583,15 @@ function drawPulseOrbit(
     const localEnergy = localSum / (bandEnd - bandStart);
 
     const x = padX + o * stepX;
-    const driftY = Math.sin(snapshot.phase * 1.5 + o * 1.05) * (1.5 + localEnergy * 4.2);
+    const driftY = Math.sin(snapshot.phase * 1.7 + o * 1.05) * (0.4 + localEnergy * 5.8);
     const y = midY + driftY;
-    const radius = 2.0 + localEnergy * 3.4;
+    const radius = 1.7 + localEnergy * 3.8;
 
     // Expanding halo ripple on speech transients.
     const pulse = snapshot.orbPulses[o];
     if (pulse && pulse.progress < 1 && pulse.strength > 0.05) {
-      const rippleRadius = radius + pulse.progress * 6.5;
-      const rippleAlpha = (1 - pulse.progress) * pulse.strength * 0.48;
+      const rippleRadius = radius + pulse.progress * 7.2;
+      const rippleAlpha = (1 - pulse.progress) * pulse.strength * 0.62;
       cr.newPath();
       cr.arc(x, y, rippleRadius, 0, TWO_PI);
       cr.setLineWidth(1.1);
@@ -612,14 +624,14 @@ function drawHorizonDots(
   const padX = 4;
   const stepX = count > 1 ? (width - padX * 2) / (count - 1) : 0;
   const midY = height / 2;
-  const maxOffset = Math.max(2, height * 0.42);
+  const maxOffset = Math.max(2, height * 0.43);
 
   // Subtle horizon centerline.
   cr.newPath();
   cr.moveTo(padX, midY);
   cr.lineTo(width - padX, midY);
   cr.setLineWidth(1);
-  cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * 0.15);
+  cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * 0.16);
   cr.stroke();
 
   cr.setLineCap(CAIRO_LINE_CAP_ROUND);
@@ -627,30 +639,30 @@ function drawHorizonDots(
   for (let i = 0; i < count; i++) {
     const x = padX + i * stepX;
     const level = snapshot.levels[i] ?? 0;
-    const waveSign = Math.sin(i * 0.62 - snapshot.phase * 2.3);
-    const offset = waveSign * (1.2 + level * maxOffset);
+    const waveSign = Math.sin(i * 0.62 - snapshot.phase * 2.5);
+    const offset = waveSign * (0.4 + level * maxOffset);
     const y = midY + offset;
     const mirrorY = midY - offset * 0.45;
-    const dotRadius = 1.45 + level * 1.05;
+    const dotRadius = 1.3 + level * 1.3;
 
     // Delicate vertical tether line from centerline to active dot.
     cr.newPath();
     cr.moveTo(x, midY);
     cr.lineTo(x, y);
-    cr.setLineWidth(1);
-    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.2 + 0.38 * level));
+    cr.setLineWidth(1.1);
+    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.14 + 0.56 * level));
     cr.stroke();
 
     // Faint mirrored shadow dot.
     cr.newPath();
     cr.arc(x, mirrorY, dotRadius * 0.72, 0, TWO_PI);
-    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.14 + 0.16 * level));
+    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.1 + 0.24 * level));
     cr.fill();
 
     // Crisp foreground crest dot.
     cr.newPath();
     cr.arc(x, y, dotRadius, 0, TWO_PI);
-    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.55 + 0.45 * level));
+    cr.setSourceRGBA(accent.r, accent.g, accent.b, accent.a * (0.38 + 0.62 * level));
     cr.fill();
   }
 }

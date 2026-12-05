@@ -117,6 +117,28 @@ describe('VisualizerEngine', () => {
     expect(quiet.peaks[0] ?? 0).toBeLessThan(active.peaks[0] ?? 0);
   });
 
+  it('amplifies realistic conversational mic levels while keeping low noise floor calm', () => {
+    const engine = new VisualizerEngine();
+
+    // Very low ambient noise should stay quiet.
+    engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.01));
+    for (let i = 0; i < 6; i++) {
+      engine.step(1 / 60);
+    }
+    expect(engine.getSnapshot().energy).toBeLessThan(0.05);
+
+    // Typical conversational mic output from meter.rs (~0.08..0.14) should drive strong motion.
+    engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.12));
+    for (let i = 0; i < 10; i++) {
+      engine.step(1 / 60);
+    }
+    const speaking = engine.getSnapshot();
+    expect(speaking.energy).toBeGreaterThan(0.45);
+    // Outer dot-matrix rows (row 1 and 3, adjacent to center row 2) should clearly light up.
+    expect(speaking.phosphor[8]?.[1] ?? 0).toBeGreaterThan(0.35);
+    expect(speaking.phosphor[8]?.[3] ?? 0).toBeGreaterThan(0.35);
+  });
+
   it('clamps extreme or negative dtSec without producing NaN', () => {
     const engine = new VisualizerEngine();
     engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.75));
