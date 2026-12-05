@@ -90,6 +90,7 @@ export default class TranscriberExtension extends Extension {
     this.pill = new FloatingPill({
       position: this.readPillPosition(),
       visualizerStyle: this.readPillVisualizerStyle(),
+      visualizerSensitivity: settings.get_int('pill-visualizer-sensitivity'),
       livePreviewEnabled: settings.get_boolean('live-preview-enabled'),
       livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
       onCancel: () => {
@@ -256,6 +257,9 @@ export default class TranscriberExtension extends Extension {
       }),
       settings.connect('changed::pill-visualizer-style', () => {
         this.pill?.setVisualizerStyle(this.readPillVisualizerStyle());
+      }),
+      settings.connect('changed::pill-visualizer-sensitivity', () => {
+        this.pill?.setVisualizerSensitivity(settings.get_int('pill-visualizer-sensitivity'));
       }),
       settings.connect('changed::live-preview-enabled', () => {
         this.pill?.setLivePreviewEnabled(settings.get_boolean('live-preview-enabled'));

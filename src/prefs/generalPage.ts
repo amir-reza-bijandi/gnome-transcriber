@@ -10,10 +10,13 @@ import type {
   PillVisualizerStyle,
 } from '../core/types.js';
 import {
+  MAX_VISUALIZER_SENSITIVITY,
+  MIN_VISUALIZER_SENSITIVITY,
   PILL_VISUALIZER_STYLES,
   VISUALIZER_HEIGHT,
   VISUALIZER_WIDTH,
   VisualizerEngine,
+  clampVisualizerSensitivity,
   drawVisualizer,
   generateDemoLevels,
   normalizePillVisualizerStyle,
@@ -406,6 +409,78 @@ function drawPreviewPillBackdrop(cr: CairoContextLike, width: number, height: nu
   cr.stroke();
 }
 
+function createVisualizerSensitivityRow(
+  settings: Gio.Settings,
+  registerCleanup: (fn: () => void) => void,
+): Adw.ActionRow {
+  const row = new Adw.ActionRow({
+    title: 'Animation Sensitivity',
+    subtitle: 'Adjust how strongly your voice drives the animation',
+  });
+
+  const adjustment = new Gtk.Adjustment({
+    lower: MIN_VISUALIZER_SENSITIVITY,
+    upper: MAX_VISUALIZER_SENSITIVITY,
+    step_increment: 5,
+    page_increment: 25,
+    value: clampVisualizerSensitivity(settings.get_int('pill-visualizer-sensitivity')),
+  });
+
+  const scale = new Gtk.Scale({
+    orientation: Gtk.Orientation.HORIZONTAL,
+    adjustment,
+    digits: 0,
+    draw_value: false,
+    hexpand: false,
+    width_request: 160,
+    valign: Gtk.Align.CENTER,
+  });
+  scale.add_mark(100, Gtk.PositionType.BOTTOM, null);
+
+  const valueLabel = new Gtk.Label({
+    label: `${Math.round(adjustment.get_value())}%`,
+    width_chars: 4,
+    xalign: 1,
+    valign: Gtk.Align.CENTER,
+    css_classes: ['dim-label', 'numeric'],
+  });
+
+  let syncing = false;
+  const syncFromSettings = (): void => {
+    syncing = true;
+    try {
+      const value = clampVisualizerSensitivity(settings.get_int('pill-visualizer-sensitivity'));
+      if (Math.round(adjustment.get_value()) !== value) {
+        adjustment.set_value(value);
+      }
+      valueLabel.set_label(`${value}%`);
+    } finally {
+      syncing = false;
+    }
+  };
+
+  const valueChangedId = adjustment.connect('value-changed', () => {
+    const rounded = clampVisualizerSensitivity(adjustment.get_value());
+    valueLabel.set_label(`${rounded}%`);
+    if (syncing) {
+      return;
+    }
+    if (settings.get_int('pill-visualizer-sensitivity') !== rounded) {
+      settings.set_int('pill-visualizer-sensitivity', rounded);
+    }
+  });
+
+  const changedId = settings.connect('changed::pill-visualizer-sensitivity', syncFromSettings);
+  registerCleanup(() => {
+    settings.disconnect(changedId);
+    adjustment.disconnect(valueChangedId);
+  });
+
+  row.add_suffix(scale);
+  row.add_suffix(valueLabel);
+  return row;
+}
+
 function createVisualizerPreviewRow(
   settings: Gio.Settings,
   registerCleanup: (fn: () => void) => void,
@@ -424,6 +499,7 @@ function createVisualizerPreviewRow(
   });
 
   const engine = new VisualizerEngine();
+  engine.setSensitivity(settings.get_int('pill-visualizer-sensitivity'));
   let currentStyle: PillVisualizerStyle = normalizePillVisualizerStyle(
     settings.get_string('pill-visualizer-style'),
   );
@@ -496,11 +572,16 @@ function createVisualizerPreviewRow(
     currentStyle = normalizePillVisualizerStyle(settings.get_string('pill-visualizer-style'));
     previewArea.queue_draw();
   });
+  const sensitivityChangedId = settings.connect('changed::pill-visualizer-sensitivity', () => {
+    engine.setSensitivity(settings.get_int('pill-visualizer-sensitivity'));
+    previewArea.queue_draw();
+  });
 
   registerCleanup(() => {
     disposed = true;
     stopPreviewLoop();
     settings.disconnect(styleChangedId);
+    settings.disconnect(sensitivityChangedId);
     previewArea.disconnect(mapId);
     previewArea.disconnect(unmapId);
   });
@@ -782,6 +863,8 @@ export function buildGeneralPage(
       registerCleanup,
     ),
   );
+
+  pillGroup.add(createVisualizerSensitivityRow(settings, registerCleanup));
 
   pillGroup.add(createVisualizerPreviewRow(settings, registerCleanup));
 

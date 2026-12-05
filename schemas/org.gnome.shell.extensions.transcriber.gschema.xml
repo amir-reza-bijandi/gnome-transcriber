@@ -103,6 +103,13 @@
       <description>Visualizer style rendered inside the floating pill while recording.</description>
     </key>
 
+    <key name="pill-visualizer-sensitivity" type="i">
+      <range min="25" max="200"/>
+      <default>100</default>
+      <summary>Floating pill voice animation sensitivity</summary>
+      <description>Percentage multiplier controlling how strongly voice input drives the pill visualizer.</description>
+    </key>
+
     <key name="live-preview-enabled" type="b">
       <default>true</default>
       <summary>Live transcription preview</summary>

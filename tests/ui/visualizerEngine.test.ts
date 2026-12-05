@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { PillVisualizerStyle } from '../../src/core/types.js';
 import {
+  DEFAULT_VISUALIZER_SENSITIVITY,
+  MAX_VISUALIZER_SENSITIVITY,
+  MIN_VISUALIZER_SENSITIVITY,
   PILL_VISUALIZER_STYLES,
   VISUALIZER_BAR_COUNT,
   VISUALIZER_HEIGHT,
   VISUALIZER_WIDTH,
   VisualizerEngine,
+  clampVisualizerSensitivity,
   drawVisualizer,
   generateDemoLevels,
   normalizePillVisualizerStyle,
@@ -145,6 +149,30 @@ describe('VisualizerEngine', () => {
       engine.step(1 / 60);
     }
     expect(engine.getSnapshot().energy).toBeGreaterThan(0.75);
+  });
+
+  it('scales voice impact according to visualizer sensitivity', () => {
+    expect(clampVisualizerSensitivity(Number.NaN)).toBe(DEFAULT_VISUALIZER_SENSITIVITY);
+    expect(clampVisualizerSensitivity(5)).toBe(MIN_VISUALIZER_SENSITIVITY);
+    expect(clampVisualizerSensitivity(500)).toBe(MAX_VISUALIZER_SENSITIVITY);
+    expect(clampVisualizerSensitivity(135.4)).toBe(135);
+
+    const runAtSensitivity = (percent: number): number => {
+      const engine = new VisualizerEngine();
+      engine.setSensitivity(percent);
+      engine.setTargetLevels(new Array<number>(VISUALIZER_BAR_COUNT).fill(0.12));
+      for (let i = 0; i < 10; i++) {
+        engine.step(1 / 60);
+      }
+      return engine.getSnapshot().energy;
+    };
+
+    const low = runAtSensitivity(40);
+    const normal = runAtSensitivity(100);
+    const high = runAtSensitivity(180);
+
+    expect(low).toBeLessThan(normal);
+    expect(normal).toBeLessThan(high);
   });
 
   it('clamps extreme or negative dtSec without producing NaN', () => {

@@ -3,6 +3,9 @@ import type { PillVisualizerStyle } from '../core/types.js';
 export const VISUALIZER_BAR_COUNT = 16;
 export const VISUALIZER_WIDTH = 108;
 export const VISUALIZER_HEIGHT = 24;
+export const DEFAULT_VISUALIZER_SENSITIVITY = 100;
+export const MIN_VISUALIZER_SENSITIVITY = 25;
+export const MAX_VISUALIZER_SENSITIVITY = 200;
 
 const DOT_MATRIX_ROWS = 5;
 const ORBIT_COUNT = 7;
@@ -81,6 +84,16 @@ export function normalizePillVisualizerStyle(raw: string | null | undefined): Pi
   }
 }
 
+export function clampVisualizerSensitivity(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_VISUALIZER_SENSITIVITY;
+  }
+  return Math.max(
+    MIN_VISUALIZER_SENSITIVITY,
+    Math.min(MAX_VISUALIZER_SENSITIVITY, Math.round(value)),
+  );
+}
+
 function clampUnit(value: number): number {
   if (!Number.isFinite(value)) {
     return 0;
@@ -110,9 +123,14 @@ export class VisualizerEngine {
   private readonly orbPrevEnergy = new Array<number>(ORBIT_COUNT).fill(0);
   private readonly orbPulseProgress = new Array<number>(ORBIT_COUNT).fill(1);
   private readonly orbPulseStrength = new Array<number>(ORBIT_COUNT).fill(0);
+  private sensitivity = DEFAULT_VISUALIZER_SENSITIVITY;
   private peakEnvelope = BASE_PEAK_ENVELOPE;
   private energy = 0;
   private phase = 0;
+
+  setSensitivity(percent: number): void {
+    this.sensitivity = clampVisualizerSensitivity(percent);
+  }
 
   setTargetLevels(bars: readonly number[]): void {
     for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
@@ -151,11 +169,12 @@ export class VisualizerEngine {
     const phosphorDecay = Math.exp(-dt * 8);
     const prevBlend = 1 - Math.exp(-dt * 9);
 
+    const sensitivityScale = this.sensitivity / 100;
     let sum = 0;
     for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
       const raw = this.targets[i] ?? 0;
       const gated = Math.max(0, raw - NOISE_GATE);
-      const boosted = gated <= 0 ? 0 : clampUnit((gated / gainDenom) ** 0.78);
+      const boosted = gated <= 0 ? 0 : clampUnit(((gated * sensitivityScale) / gainDenom) ** 0.78);
       const current = this.levels[i] ?? 0;
       const alpha = boosted >= current ? attackAlpha : releaseAlpha;
       const next = clampUnit(current + (boosted - current) * alpha);

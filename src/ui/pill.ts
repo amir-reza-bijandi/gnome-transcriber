@@ -50,6 +50,7 @@ const LTR_CHAR_REGEX = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
 export interface FloatingPillOptions {
   position?: PillPosition;
   visualizerStyle?: PillVisualizerStyle;
+  visualizerSensitivity?: number;
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
   onCancel?: () => void;
@@ -139,6 +140,9 @@ export class FloatingPill {
   constructor(options: FloatingPillOptions = {}) {
     this.position = options.position ?? 'bottom';
     this.visualizerStyle = options.visualizerStyle ?? 'bars';
+    if (options.visualizerSensitivity !== undefined) {
+      this.visualizerEngine.setSensitivity(options.visualizerSensitivity);
+    }
     this.livePreviewEnabled = options.livePreviewEnabled ?? true;
     this.livePreviewMaxLines = this.clampPreviewLines(
       options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
@@ -375,6 +379,14 @@ export class FloatingPill {
     if (this.container.visible && this.state === 'RECORDING') {
       this.visualizerArea.queue_repaint();
     }
+  }
+
+  setVisualizerSensitivity(percent: number): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.visualizerEngine.setSensitivity(percent);
   }
 
   setLiveText(committed: string, draft: string): void {
