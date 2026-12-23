@@ -6,3 +6,5 @@ schemas/gschemas.compiled
 *.part
 .superpowers/
 docs/superpowers/
+.agents/
+skills-lock.json
