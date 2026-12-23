@@ -16,9 +16,7 @@
 }
 
 .transcriber-pill StLabel:ltr,
-.transcriber-pill StLabel:rtl,
-.transcriber-preview-card StLabel:ltr,
-.transcriber-preview-card StLabel:rtl {
+.transcriber-pill StLabel:rtl {
   margin: 0;
 }
 
@@ -75,14 +73,6 @@
   width: 452px;
   font-size: 13px;
   font-weight: normal;
-}
-
-.transcriber-pill-preview-rtl {
-  text-align: right;
-}
-
-.transcriber-pill-preview-ltr {
-  text-align: left;
 }
 
 .transcriber-panel-idle-box {

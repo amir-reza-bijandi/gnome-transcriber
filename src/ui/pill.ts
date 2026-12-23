@@ -13,8 +13,8 @@ import {
   type CairoContextLike,
   type RgbaColor,
 } from './visualizerEngine.js';
-import { PreviewViewport } from './previewViewport.js';
-import { TextReveal, type RevealSegment } from '../core/textReveal.js';
+import { PreviewText } from './previewText.js';
+import { TextReveal } from '../core/textReveal.js';
 
 const VISUALIZER_FRAME_INTERVAL_MS = 16;
 const DEFAULT_ACCENT_COLOR: RgbaColor = {
@@ -30,7 +30,6 @@ const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
 const DEFAULT_LIVE_PREVIEW_LINE_HEIGHT = 1.5;
-const DRAFT_ALPHA_PERCENT = 55;
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -44,10 +43,6 @@ const STATE_STYLE_CLASSES = [
   'transcriber-pill-outputting',
 ] as const;
 
-const RTL_CHAR_REGEX =
-  /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-const LTR_CHAR_REGEX = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
-
 export interface FloatingPillOptions {
   position?: PillPosition;
   visualizerStyle?: PillVisualizerStyle;
@@ -59,43 +54,6 @@ export interface FloatingPillOptions {
   livePreviewLineHeight?: number;
   livePreviewTypewriter?: boolean;
   onCancel?: () => void;
-}
-
-/**
- * Detects primary text direction by scanning for the first strong RTL (Persian/Arabic/Hebrew)
- * or LTR (Latin/Greek/Cyrillic) character.
- */
-export function detectTextDirection(text: string): 'rtl' | 'ltr' {
-  for (const ch of text) {
-    if (RTL_CHAR_REGEX.test(ch)) {
-      return 'rtl';
-    }
-    if (LTR_CHAR_REGEX.test(ch)) {
-      return 'ltr';
-    }
-  }
-  return 'ltr';
-}
-
-function formatPreviewMarkup(segments: RevealSegment[], font: string, lineHeight: number): string {
-  if (segments.length === 0) {
-    return '';
-  }
-
-  const inner = segments
-    .map(({ text, opacity, draft }) => {
-      const escaped = GLib.markup_escape_text(text, -1);
-      const percent = Math.round(opacity * (draft ? DRAFT_ALPHA_PERCENT : 100));
-      if (percent === 100) {
-        return escaped;
-      }
-      // Pango rejects an alpha of zero, so hidden text gets the smallest value instead.
-      return `<span alpha="${percent === 0 ? '1' : `${percent}%`}">${escaped}</span>`;
-    })
-    .join('');
-  const fontAttribute = font.length > 0 ? ` font_desc="${GLib.markup_escape_text(font, -1)}"` : '';
-  // Values above 1024 are absolute Pango units, so fallback fonts cannot stretch a line.
-  return `<span line_height="${lineHeight}"${fontAttribute}>${inner}</span>`;
 }
 
 /**
@@ -115,8 +73,7 @@ export class FloatingPill {
   private readonly closeButton: St.Button;
   private readonly onCancel?: () => void;
   private readonly previewBox: St.BoxLayout;
-  private readonly previewLabel: St.Label;
-  private readonly previewViewport: InstanceType<typeof PreviewViewport>;
+  private readonly previewText: InstanceType<typeof PreviewText>;
 
   private state: SessionState = 'IDLE';
   private position: PillPosition;
@@ -130,8 +87,6 @@ export class FloatingPill {
   private lastDraft = '';
   private readonly textReveal = new TextReveal();
   private isRevealPending = false;
-  private previewLineHeight = 0;
-  private previewMarkup = '';
   private isShowing = false;
   private isPreviewHiding = false;
   private activeLeadingActor: Clutter.Actor | null = null;
@@ -302,24 +257,15 @@ export class FloatingPill {
       visible: false,
     });
 
-    this.previewLabel = new St.Label({
-      text: '',
-      style_class: 'transcriber-pill-preview',
-    });
-    this.previewLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-    this.previewLabel.clutter_text.line_wrap = true;
-    this.previewLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-    this.previewLabel.clutter_text.single_line_mode = false;
-    this.previewLabel.clutter_text.use_markup = true;
-    this.previewViewport = new PreviewViewport();
-    this.previewViewport.setLabel(this.previewLabel);
-    this.previewViewport.setMaxLines(this.livePreviewMaxLines);
-    this.previewViewport.onFrame = () => {
+    this.previewText = new PreviewText({ style_class: 'transcriber-pill-preview' });
+    this.previewText.setTextStyle(this.livePreviewFont, this.livePreviewLineHeight);
+    this.previewText.setMaxLines(this.livePreviewMaxLines);
+    this.previewText.onFrame = () => {
       if (this.container.visible) {
         this.reposition();
       }
     };
-    this.previewBox.add_child(this.previewViewport);
+    this.previewBox.add_child(this.previewText);
     this.container.add_child(this.previewBox);
 
     Main.layoutManager.uiGroup.add_child(this.container);
@@ -433,7 +379,7 @@ export class FloatingPill {
     }
 
     this.livePreviewMaxLines = this.clampPreviewLines(maxLines);
-    this.previewViewport.setMaxLines(this.livePreviewMaxLines);
+    this.previewText.setMaxLines(this.livePreviewMaxLines);
     if (this.container.visible && this.previewBox.visible) {
       this.reposition();
     }
@@ -445,7 +391,7 @@ export class FloatingPill {
     }
 
     this.livePreviewFont = font;
-    this.previewViewport.releaseHeight();
+    this.previewText.setTextStyle(font, this.livePreviewLineHeight);
     this.renderLivePreview();
   }
 
@@ -455,7 +401,7 @@ export class FloatingPill {
     }
 
     this.livePreviewLineHeight = lineHeight;
-    this.previewViewport.releaseHeight();
+    this.previewText.setTextStyle(this.livePreviewFont, lineHeight);
     this.renderLivePreview();
   }
 
@@ -484,7 +430,7 @@ export class FloatingPill {
 
     this.stopAnimationLoop();
     this.spinner.stop();
-    this.previewViewport.stopAnimation();
+    this.previewText.stopAnimation();
     this.container.remove_all_transitions();
     this.pillBox.remove_all_transitions();
     this.previewBox.remove_all_transitions();
@@ -524,30 +470,12 @@ export class FloatingPill {
     const animate = St.Settings.get().enable_animations;
     const revealStyle = this.livePreviewTypewriter ? 'typewriter' : 'words';
     this.textReveal.update(this.lastCommitted, this.lastDraft, now, animate ? revealStyle : 'none');
-    this.previewLineHeight = this.measurePreviewLineHeight();
-    const markup = formatPreviewMarkup(
-      this.textReveal.segments(now),
-      this.livePreviewFont,
-      this.previewLineHeight,
-    );
-    if (markup.length === 0) {
+    const segments = this.textReveal.segments(now);
+    if (segments.length === 0) {
       if (this.previewBox.visible) {
         this.hidePreviewCard();
       }
       return;
-    }
-
-    const direction = detectTextDirection(`${this.lastCommitted} ${this.lastDraft}`);
-    if (direction === 'rtl') {
-      this.previewLabel.set_text_direction(Clutter.TextDirection.RTL);
-      this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.RTL);
-      this.previewLabel.remove_style_class_name('transcriber-pill-preview-ltr');
-      this.previewLabel.add_style_class_name('transcriber-pill-preview-rtl');
-    } else {
-      this.previewLabel.set_text_direction(Clutter.TextDirection.LTR);
-      this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.LTR);
-      this.previewLabel.remove_style_class_name('transcriber-pill-preview-rtl');
-      this.previewLabel.add_style_class_name('transcriber-pill-preview-ltr');
     }
 
     const wasHiding = this.isPreviewHiding;
@@ -562,8 +490,7 @@ export class FloatingPill {
 
     // Shown first: a hidden card has no style yet, so its text would be measured wrong.
     this.previewBox.show();
-    this.previewViewport.setMarkup(markup, wasVisible && !wasHiding && animate);
-    this.previewMarkup = markup;
+    this.previewText.setSegments(segments, wasVisible && !wasHiding && animate);
     this.isRevealPending = this.textReveal.isAnimating(now);
 
     if (this.container.visible) {
@@ -613,31 +540,8 @@ export class FloatingPill {
 
   /** Advances the word animation; only opacity changes, so the layout stays put. */
   private stepTextReveal(now: number): void {
-    const markup = formatPreviewMarkup(
-      this.textReveal.segments(now),
-      this.livePreviewFont,
-      this.previewLineHeight,
-    );
-    if (markup !== this.previewMarkup) {
-      this.previewMarkup = markup;
-      this.previewLabel.clutter_text.set_markup(markup);
-    }
+    this.previewText.setOpacities(this.textReveal.segments(now));
     this.isRevealPending = this.textReveal.isAnimating(now);
-  }
-
-  /**
-   * Line height in device Pango units, taken from the preview font alone so every script gets
-   * the same spacing.
-   */
-  private measurePreviewLineHeight(): number {
-    const font = this.previewLabel.get_theme_node().get_font();
-    if (this.livePreviewFont.length > 0) {
-      font.merge(Pango.FontDescription.from_string(this.livePreviewFont), true);
-    }
-    const metrics = this.previewLabel.clutter_text.get_pango_context().get_metrics(font, null);
-    return Math.round(
-      metrics.get_height() * this.livePreviewLineHeight * this.previewLabel.get_resource_scale(),
-    );
   }
 
   private hidePreviewCard(animate = true): void {
@@ -714,9 +618,7 @@ export class FloatingPill {
     this.lastDraft = '';
     this.textReveal.reset();
     this.isRevealPending = false;
-    this.previewMarkup = '';
-    this.previewViewport.setMarkup('', false);
-    this.previewViewport.releaseHeight();
+    this.previewText.clear();
     this.pillBox.remove_all_transitions();
     this.pillBox.translation_y = 0;
     this.previewBox.remove_all_transitions();
