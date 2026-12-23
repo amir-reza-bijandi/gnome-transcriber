@@ -22,6 +22,7 @@ export const SETTINGS_GROUPS = {
     'live-preview-enabled',
     'live-preview-max-lines',
     'live-preview-width',
+    'live-preview-center',
     'live-preview-font',
     'live-preview-line-height',
     'live-preview-typewriter',

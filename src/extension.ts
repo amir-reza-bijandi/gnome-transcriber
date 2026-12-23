@@ -89,6 +89,7 @@ export default class TranscriberExtension extends Extension {
       livePreviewEnabled: settings.get_boolean('live-preview-enabled'),
       livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
       livePreviewWidth: settings.get_int('live-preview-width'),
+      livePreviewCentered: settings.get_boolean('live-preview-center'),
       livePreviewFont: settings.get_string('live-preview-font'),
       livePreviewLineHeight: settings.get_double('live-preview-line-height'),
       livePreviewTypewriter: settings.get_boolean('live-preview-typewriter'),
@@ -333,6 +334,9 @@ export default class TranscriberExtension extends Extension {
       }),
       settings.connect('changed::live-preview-width', () => {
         this.pill?.setLivePreviewWidth(settings.get_int('live-preview-width'));
+      }),
+      settings.connect('changed::live-preview-center', () => {
+        this.pill?.setLivePreviewCentered(settings.get_boolean('live-preview-center'));
       }),
       settings.connect('changed::live-preview-font', () => {
         this.pill?.setLivePreviewFont(settings.get_string('live-preview-font'));

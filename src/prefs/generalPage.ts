@@ -1360,6 +1360,13 @@ export function buildGeneralPage(
   settings.bind('live-preview-width', previewWidthRow, 'value', Gio.SettingsBindFlags.DEFAULT);
   pillGroup.add(previewWidthRow);
 
+  const previewCenterRow = new Adw.SwitchRow({
+    title: 'Center Single-Line Preview',
+    subtitle: 'The line glides as it grows; longer text aligns by its direction',
+  });
+  settings.bind('live-preview-center', previewCenterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+  pillGroup.add(previewCenterRow);
+
   pillGroup.add(createPreviewFontRow(settings, registerCleanup));
 
   const previewLineHeightRow = new Adw.SpinRow({

@@ -136,6 +136,12 @@
       <description>Width in logical pixels of the text in the live preview box.</description>
     </key>
 
+    <key name="live-preview-center" type="b">
+      <default>false</default>
+      <summary>Center a single preview line</summary>
+      <description>Center the live preview text while it fits on one line. Longer text is aligned by its direction.</description>
+    </key>
+
     <key name="live-preview-font" type="s">
       <default>''</default>
       <summary>Live preview font</summary>

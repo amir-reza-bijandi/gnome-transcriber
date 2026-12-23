@@ -51,6 +51,7 @@ export interface FloatingPillOptions {
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
   livePreviewWidth?: number;
+  livePreviewCentered?: boolean;
   /** Pango font description; empty keeps the system interface font. */
   livePreviewFont?: string;
   livePreviewLineHeight?: number;
@@ -261,6 +262,7 @@ export class FloatingPill {
 
     this.previewText = new PreviewText({ style_class: 'transcriber-pill-preview' });
     this.previewText.setWidth(options.livePreviewWidth ?? DEFAULT_LIVE_PREVIEW_WIDTH);
+    this.previewText.setCentered(options.livePreviewCentered ?? false);
     this.previewText.setTextStyle(this.livePreviewFont, this.livePreviewLineHeight);
     this.previewText.setMaxLines(this.livePreviewMaxLines);
     this.previewText.onFrame = () => {
@@ -395,6 +397,14 @@ export class FloatingPill {
 
     this.previewText.setWidth(width);
     this.renderLivePreview();
+  }
+
+  setLivePreviewCentered(centered: boolean): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.previewText.setCentered(centered);
   }
 
   setLivePreviewFont(font: string): void {
