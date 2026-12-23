@@ -139,7 +139,7 @@
       <range min="0.8" max="2.0"/>
       <default>1.5</default>
       <summary>Live preview line height</summary>
-      <description>Multiplier applied to the font's own line height in the live preview.</description>
+      <description>Multiplier of the preview font's line height, applied to every line whichever font draws it.</description>
     </key>
 
     <key name="panel-indicator-enabled" type="b">

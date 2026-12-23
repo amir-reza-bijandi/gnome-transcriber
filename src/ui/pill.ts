@@ -100,8 +100,8 @@ function formatPreviewMarkup(
     inner = `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
   }
   const fontAttribute = font.length > 0 ? ` font_desc="${GLib.markup_escape_text(font, -1)}"` : '';
-  // Pango reads a bare integer as an absolute height, so always keep the decimals.
-  return `<span line_height="${lineHeight.toFixed(2)}"${fontAttribute}>${inner}</span>`;
+  // Values above 1024 are absolute Pango units, so fallback fonts cannot stretch a line.
+  return `<span line_height="${lineHeight}"${fontAttribute}>${inner}</span>`;
 }
 
 /**
@@ -508,7 +508,7 @@ export class FloatingPill {
       this.lastCommitted,
       this.lastDraft,
       this.livePreviewFont,
-      this.livePreviewLineHeight,
+      this.measurePreviewLineHeight(),
     );
     if (markup.length === 0) {
       if (this.previewBox.visible) {
@@ -604,6 +604,21 @@ export class FloatingPill {
         });
       }
     }
+  }
+
+  /**
+   * Line height in device Pango units, taken from the preview font alone so every script gets
+   * the same spacing.
+   */
+  private measurePreviewLineHeight(): number {
+    const font = this.previewLabel.get_theme_node().get_font();
+    if (this.livePreviewFont.length > 0) {
+      font.merge(Pango.FontDescription.from_string(this.livePreviewFont), true);
+    }
+    const metrics = this.previewLabel.clutter_text.get_pango_context().get_metrics(font, null);
+    return Math.round(
+      metrics.get_height() * this.livePreviewLineHeight * this.previewLabel.get_resource_scale(),
+    );
   }
 
   private hidePreviewCard(animate = true): void {
