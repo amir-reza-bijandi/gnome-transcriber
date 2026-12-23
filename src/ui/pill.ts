@@ -14,6 +14,7 @@ import {
   type RgbaColor,
 } from './visualizerEngine.js';
 import { PreviewViewport } from './previewViewport.js';
+import { TextReveal, type RevealSegment } from '../core/textReveal.js';
 
 const VISUALIZER_FRAME_INTERVAL_MS = 16;
 const DEFAULT_ACCENT_COLOR: RgbaColor = {
@@ -29,6 +30,7 @@ const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
 const DEFAULT_LIVE_PREVIEW_LINE_HEIGHT = 1.5;
+const DRAFT_ALPHA_PERCENT = 55;
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -74,31 +76,22 @@ export function detectTextDirection(text: string): 'rtl' | 'ltr' {
   return 'ltr';
 }
 
-function formatPreviewMarkup(
-  committed: string,
-  draft: string,
-  font: string,
-  lineHeight: number,
-): string {
-  const cleanCommitted = committed.replace(/\s+/g, ' ').trim();
-  const cleanDraft = draft.replace(/\s+/g, ' ').trim();
-
-  if (cleanCommitted.length === 0 && cleanDraft.length === 0) {
+function formatPreviewMarkup(segments: RevealSegment[], font: string, lineHeight: number): string {
+  if (segments.length === 0) {
     return '';
   }
 
-  const escapedCommitted =
-    cleanCommitted.length > 0 ? GLib.markup_escape_text(cleanCommitted, -1) : '';
-  const escapedDraft = cleanDraft.length > 0 ? GLib.markup_escape_text(cleanDraft, -1) : '';
-
-  let inner: string;
-  if (escapedCommitted.length === 0) {
-    inner = `<span alpha="55%">${escapedDraft}</span>`;
-  } else if (escapedDraft.length === 0) {
-    inner = escapedCommitted;
-  } else {
-    inner = `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
-  }
+  const inner = segments
+    .map(({ text, opacity, draft }) => {
+      const escaped = GLib.markup_escape_text(text, -1);
+      const percent = Math.round(opacity * (draft ? DRAFT_ALPHA_PERCENT : 100));
+      if (percent === 100) {
+        return escaped;
+      }
+      // Pango rejects an alpha of zero, so hidden text gets the smallest value instead.
+      return `<span alpha="${percent === 0 ? '1' : `${percent}%`}">${escaped}</span>`;
+    })
+    .join('');
   const fontAttribute = font.length > 0 ? ` font_desc="${GLib.markup_escape_text(font, -1)}"` : '';
   // Values above 1024 are absolute Pango units, so fallback fonts cannot stretch a line.
   return `<span line_height="${lineHeight}"${fontAttribute}>${inner}</span>`;
@@ -133,6 +126,10 @@ export class FloatingPill {
   private livePreviewLineHeight: number;
   private lastCommitted = '';
   private lastDraft = '';
+  private readonly textReveal = new TextReveal();
+  private isRevealPending = false;
+  private previewLineHeight = 0;
+  private previewMarkup = '';
   private isShowing = false;
   private isPreviewHiding = false;
   private activeLeadingActor: Clutter.Actor | null = null;
@@ -510,11 +507,14 @@ export class FloatingPill {
       return;
     }
 
+    const now = GLib.get_monotonic_time() / 1000;
+    const animate = St.Settings.get().enable_animations;
+    this.textReveal.update(this.lastCommitted, this.lastDraft, now, animate);
+    this.previewLineHeight = this.measurePreviewLineHeight();
     const markup = formatPreviewMarkup(
-      this.lastCommitted,
-      this.lastDraft,
+      this.textReveal.segments(now),
       this.livePreviewFont,
-      this.measurePreviewLineHeight(),
+      this.previewLineHeight,
     );
     if (markup.length === 0) {
       if (this.previewBox.visible) {
@@ -548,10 +548,9 @@ export class FloatingPill {
       this.pillBox.remove_all_transitions();
     }
 
-    this.previewViewport.setMarkup(
-      markup,
-      wasVisible && !wasHiding && St.Settings.get().enable_animations,
-    );
+    this.previewViewport.setMarkup(markup, wasVisible && !wasHiding && animate);
+    this.previewMarkup = markup;
+    this.isRevealPending = this.textReveal.isAnimating(now);
     this.previewBox.show();
 
     if (this.container.visible) {
@@ -597,6 +596,20 @@ export class FloatingPill {
         });
       }
     }
+  }
+
+  /** Advances the word animation; only opacity changes, so the layout stays put. */
+  private stepTextReveal(now: number): void {
+    const markup = formatPreviewMarkup(
+      this.textReveal.segments(now),
+      this.livePreviewFont,
+      this.previewLineHeight,
+    );
+    if (markup !== this.previewMarkup) {
+      this.previewMarkup = markup;
+      this.previewLabel.clutter_text.set_markup(markup);
+    }
+    this.isRevealPending = this.textReveal.isAnimating(now);
   }
 
   /**
@@ -686,6 +699,9 @@ export class FloatingPill {
     this.isPreviewHiding = false;
     this.lastCommitted = '';
     this.lastDraft = '';
+    this.textReveal.reset();
+    this.isRevealPending = false;
+    this.previewMarkup = '';
     this.previewViewport.setMarkup('', false);
     this.pillBox.remove_all_transitions();
     this.pillBox.translation_y = 0;
@@ -727,6 +743,9 @@ export class FloatingPill {
         const dtSec = (nowUs - prevUs) / 1_000_000;
         this.visualizerEngine.step(dtSec > 0 ? dtSec : VISUALIZER_FRAME_INTERVAL_MS / 1000);
         this.visualizerArea.queue_repaint();
+        if (this.isRevealPending) {
+          this.stepTextReveal(nowUs / 1000);
+        }
         return GLib.SOURCE_CONTINUE;
       },
     );
