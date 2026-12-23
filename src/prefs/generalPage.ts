@@ -1349,6 +1349,25 @@ export function buildGeneralPage(
 
   pillGroup.add(createPreviewFontRow(settings, registerCleanup));
 
+  const previewLineHeightRow = new Adw.SpinRow({
+    title: 'Live Preview Line Height',
+    digits: 1,
+    adjustment: new Gtk.Adjustment({
+      lower: 0.8,
+      upper: 2,
+      step_increment: 0.1,
+      page_increment: 0.1,
+      value: settings.get_double('live-preview-line-height'),
+    }),
+  });
+  settings.bind(
+    'live-preview-line-height',
+    previewLineHeightRow,
+    'value',
+    Gio.SettingsBindFlags.DEFAULT,
+  );
+  pillGroup.add(previewLineHeightRow);
+
   page.add(pillGroup);
 
   // --- Top Panel Indicator ---

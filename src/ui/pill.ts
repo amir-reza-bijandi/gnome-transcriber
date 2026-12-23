@@ -28,7 +28,7 @@ const PILL_TOP_MARGIN = 48;
 const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
-const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
+const DEFAULT_LIVE_PREVIEW_LINE_HEIGHT = 1.5;
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -54,6 +54,7 @@ export interface FloatingPillOptions {
   livePreviewMaxLines?: number;
   /** Pango font description; empty keeps the system interface font. */
   livePreviewFont?: string;
+  livePreviewLineHeight?: number;
   onCancel?: () => void;
 }
 
@@ -73,7 +74,12 @@ export function detectTextDirection(text: string): 'rtl' | 'ltr' {
   return 'ltr';
 }
 
-function formatPreviewMarkup(committed: string, draft: string, font: string): string {
+function formatPreviewMarkup(
+  committed: string,
+  draft: string,
+  font: string,
+  lineHeight: number,
+): string {
   const cleanCommitted = committed.replace(/\s+/g, ' ').trim();
   const cleanDraft = draft.replace(/\s+/g, ' ').trim();
 
@@ -94,7 +100,8 @@ function formatPreviewMarkup(committed: string, draft: string, font: string): st
     inner = `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
   }
   const fontAttribute = font.length > 0 ? ` font_desc="${GLib.markup_escape_text(font, -1)}"` : '';
-  return `<span line_height="${PREVIEW_LINE_HEIGHT_FACTOR}"${fontAttribute}>${inner}</span>`;
+  // Pango reads a bare integer as an absolute height, so always keep the decimals.
+  return `<span line_height="${lineHeight.toFixed(2)}"${fontAttribute}>${inner}</span>`;
 }
 
 /**
@@ -123,6 +130,7 @@ export class FloatingPill {
   private livePreviewEnabled: boolean;
   private livePreviewMaxLines: number;
   private livePreviewFont: string;
+  private livePreviewLineHeight: number;
   private lastCommitted = '';
   private lastDraft = '';
   private isShowing = false;
@@ -149,6 +157,7 @@ export class FloatingPill {
       options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
     );
     this.livePreviewFont = options.livePreviewFont ?? '';
+    this.livePreviewLineHeight = options.livePreviewLineHeight ?? DEFAULT_LIVE_PREVIEW_LINE_HEIGHT;
     this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({
@@ -434,6 +443,15 @@ export class FloatingPill {
     this.renderLivePreview();
   }
 
+  setLivePreviewLineHeight(lineHeight: number): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.livePreviewLineHeight = lineHeight;
+    this.renderLivePreview();
+  }
+
   setPosition(position: PillPosition): void {
     if (this.destroyed) {
       return;
@@ -486,7 +504,12 @@ export class FloatingPill {
       return;
     }
 
-    const markup = formatPreviewMarkup(this.lastCommitted, this.lastDraft, this.livePreviewFont);
+    const markup = formatPreviewMarkup(
+      this.lastCommitted,
+      this.lastDraft,
+      this.livePreviewFont,
+      this.livePreviewLineHeight,
+    );
     if (markup.length === 0) {
       if (this.previewBox.visible) {
         this.hidePreviewCard();

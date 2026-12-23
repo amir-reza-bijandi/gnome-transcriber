@@ -135,6 +135,13 @@
       <description>Pango font description for the live preview text, for example "Vazirmatn 11". Empty follows the system interface font.</description>
     </key>
 
+    <key name="live-preview-line-height" type="d">
+      <range min="0.8" max="2.0"/>
+      <default>1.5</default>
+      <summary>Live preview line height</summary>
+      <description>Multiplier applied to the font's own line height in the live preview.</description>
+    </key>
+
     <key name="panel-indicator-enabled" type="b">
       <default>true</default>
       <summary>Top panel indicator</summary>
