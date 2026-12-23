@@ -595,7 +595,9 @@ export class FloatingPill {
         });
         this.previewBox.remove_all_transitions();
         this.previewBox.translation_y = deltaY;
+        // Removing the transitions may have interrupted the fade-in, so finish it here.
         this.previewBox.ease({
+          opacity: 255,
           translationY: 0,
           duration: OVERLAY_SHOW_DURATION_MS,
           mode: Clutter.AnimationMode.EASE_OUT_QUAD,
