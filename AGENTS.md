@@ -34,3 +34,17 @@ Run checks before committing (`lefthook.yml` enforces them on `pre-commit` and `
 
 - **Stick to GNOME HIG / Libadwaita defaults** in Preferences (`src/prefs/`) and the Top Panel indicator menu (`src/ui/panelIndicator.ts`): use standard `Adw.PreferencesGroup`, `Adw.ActionRow`, `Adw.ComboRow`, `Adw.EntryRow`, `Adw.SwitchRow`, `Adw.SpinRow`, `Adw.Dialog`, and `.boxed-list`/`.card` containers cleanly without nesting extra boxes/frames or drifting into custom GTK4 styling.
 - **Exception**: the floating OSD pill (`src/ui/pill.ts`, `stylesheet.css`) is a GNOME Shell overlay and may use custom Shell CSS.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues (`amir-reza-bijandi/gnome-transcriber`), managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
