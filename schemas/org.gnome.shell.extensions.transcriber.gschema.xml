@@ -129,6 +129,12 @@
       <description>Maximum number of wrapped lines shown in the live preview box below the pill.</description>
     </key>
 
+    <key name="live-preview-font" type="s">
+      <default>''</default>
+      <summary>Live preview font</summary>
+      <description>Pango font description for the live preview text, for example "Vazirmatn 11". Empty follows the system interface font.</description>
+    </key>
+
     <key name="panel-indicator-enabled" type="b">
       <default>true</default>
       <summary>Top panel indicator</summary>

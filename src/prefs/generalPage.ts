@@ -3,6 +3,7 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import Pango from 'gi://Pango';
 import type {
   ActivationMode,
   OutputMode,
@@ -424,6 +425,57 @@ function drawPreviewPillBackdrop(cr: CairoContextLike, width: number, height: nu
   cr.setLineWidth(1);
   cr.setSourceRGBA(1, 1, 1, 0.12);
   cr.stroke();
+}
+
+function createPreviewFontRow(
+  settings: Gio.Settings,
+  registerCleanup: (fn: () => void) => void,
+): Adw.ActionRow {
+  const row = new Adw.ActionRow({ title: 'Live Preview Font' });
+  const systemSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
+  const fontButton = new Gtk.FontDialogButton({
+    dialog: new Gtk.FontDialog({ title: 'Live Preview Font' }),
+    valign: Gtk.Align.CENTER,
+  });
+  const systemButton = new Gtk.Button({
+    icon_name: 'edit-undo-symbolic',
+    tooltip_text: 'Use system font',
+    valign: Gtk.Align.CENTER,
+    css_classes: ['flat'],
+  });
+  row.add_suffix(systemButton);
+  row.add_suffix(fontButton);
+
+  // Showing the system font in the button must not be saved as a user choice.
+  let syncing = false;
+  const sync = (): void => {
+    const font = settings.get_string('live-preview-font');
+    syncing = true;
+    fontButton.set_font_desc(
+      Pango.FontDescription.from_string(font || systemSettings.get_string('font-name')),
+    );
+    syncing = false;
+    row.subtitle = font ? 'Custom font' : 'Following the system font';
+    systemButton.visible = font.length > 0;
+  };
+
+  fontButton.connect('notify::font-desc', () => {
+    const description = fontButton.get_font_desc();
+    if (!syncing && description) {
+      settings.set_string('live-preview-font', description.to_string());
+    }
+  });
+  systemButton.connect('clicked', () => settings.reset('live-preview-font'));
+
+  const changedId = settings.connect('changed::live-preview-font', sync);
+  const systemChangedId = systemSettings.connect('changed::font-name', sync);
+  registerCleanup(() => {
+    settings.disconnect(changedId);
+    systemSettings.disconnect(systemChangedId);
+  });
+  sync();
+
+  return row;
 }
 
 function createVisualizerSensitivityRow(
@@ -1294,6 +1346,8 @@ export function buildGeneralPage(
     Gio.SettingsBindFlags.DEFAULT,
   );
   pillGroup.add(previewMaxLinesRow);
+
+  pillGroup.add(createPreviewFontRow(settings, registerCleanup));
 
   page.add(pillGroup);
 

@@ -21,6 +21,7 @@ export const SETTINGS_GROUPS = {
     'pill-visualizer-sensitivity',
     'live-preview-enabled',
     'live-preview-max-lines',
+    'live-preview-font',
   ],
   panel: ['panel-indicator-enabled', 'panel-indicator-box', 'panel-indicator-offset'],
   languages: ['language-mode'],

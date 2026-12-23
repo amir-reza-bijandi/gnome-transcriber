@@ -52,6 +52,8 @@ export interface FloatingPillOptions {
   visualizerSensitivity?: number;
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
+  /** Pango font description; empty keeps the system interface font. */
+  livePreviewFont?: string;
   onCancel?: () => void;
 }
 
@@ -71,7 +73,7 @@ export function detectTextDirection(text: string): 'rtl' | 'ltr' {
   return 'ltr';
 }
 
-function formatPreviewMarkup(committed: string, draft: string): string {
+function formatPreviewMarkup(committed: string, draft: string, font: string): string {
   const cleanCommitted = committed.replace(/\s+/g, ' ').trim();
   const cleanDraft = draft.replace(/\s+/g, ' ').trim();
 
@@ -91,7 +93,8 @@ function formatPreviewMarkup(committed: string, draft: string): string {
   } else {
     inner = `${escapedCommitted} <span alpha="55%">${escapedDraft}</span>`;
   }
-  return `<span line_height="${PREVIEW_LINE_HEIGHT_FACTOR}">${inner}</span>`;
+  const fontAttribute = font.length > 0 ? ` font_desc="${GLib.markup_escape_text(font, -1)}"` : '';
+  return `<span line_height="${PREVIEW_LINE_HEIGHT_FACTOR}"${fontAttribute}>${inner}</span>`;
 }
 
 /**
@@ -119,6 +122,7 @@ export class FloatingPill {
   private visualizerStyle: PillVisualizerStyle;
   private livePreviewEnabled: boolean;
   private livePreviewMaxLines: number;
+  private livePreviewFont: string;
   private lastCommitted = '';
   private lastDraft = '';
   private isShowing = false;
@@ -144,6 +148,7 @@ export class FloatingPill {
     this.livePreviewMaxLines = this.clampPreviewLines(
       options.livePreviewMaxLines ?? DEFAULT_LIVE_PREVIEW_MAX_LINES,
     );
+    this.livePreviewFont = options.livePreviewFont ?? '';
     this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({
@@ -420,6 +425,15 @@ export class FloatingPill {
     }
   }
 
+  setLivePreviewFont(font: string): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.livePreviewFont = font;
+    this.renderLivePreview();
+  }
+
   setPosition(position: PillPosition): void {
     if (this.destroyed) {
       return;
@@ -472,7 +486,7 @@ export class FloatingPill {
       return;
     }
 
-    const markup = formatPreviewMarkup(this.lastCommitted, this.lastDraft);
+    const markup = formatPreviewMarkup(this.lastCommitted, this.lastDraft, this.livePreviewFont);
     if (markup.length === 0) {
       if (this.previewBox.visible) {
         this.hidePreviewCard();
