@@ -137,7 +137,7 @@
     </key>
 
     <key name="live-preview-center" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Center a single preview line</summary>
       <description>Center the live preview text while it fits on one line. Longer text is aligned by its direction.</description>
     </key>

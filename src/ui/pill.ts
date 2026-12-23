@@ -262,7 +262,7 @@ export class FloatingPill {
 
     this.previewText = new PreviewText({ style_class: 'transcriber-pill-preview' });
     this.previewText.setWidth(options.livePreviewWidth ?? DEFAULT_LIVE_PREVIEW_WIDTH);
-    this.previewText.setCentered(options.livePreviewCentered ?? false);
+    this.previewText.setCentered(options.livePreviewCentered ?? true);
     this.previewText.setTextStyle(this.livePreviewFont, this.livePreviewLineHeight);
     this.previewText.setMaxLines(this.livePreviewMaxLines);
     this.previewText.onFrame = () => {

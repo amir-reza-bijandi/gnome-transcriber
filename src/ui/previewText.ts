@@ -51,7 +51,7 @@ export const PreviewText = GObject.registerClass(
     private font = '';
     private lineHeight = 1.5;
     private maxLines = 1;
-    private centered = false;
+    private centered = true;
     /** Built from the current style on first use, dropped when the style changes. */
     private grid: { layout: Pango.Layout; pitch: number; baseline: number } | null = null;
     private heldLines = 0;
