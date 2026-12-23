@@ -11,13 +11,17 @@ export interface RevealSegment {
   draft: boolean;
 }
 
+export type RevealStyle = 'none' | 'words' | 'typewriter';
+
 interface Unit {
   text: string;
   start: number;
+  fade: number;
 }
 
 const WORD_FADE_MS = 240;
 const WORD_STAGGER_MS = 40;
+const LETTER_STAGGER_MS = 30;
 /** Upper bound on how far the display may fall behind the transcript. */
 const MAX_DELAY_MS = 400;
 const OPACITY_STEPS = 10;
@@ -29,7 +33,7 @@ export class TextReveal {
   private draftIndex = 0;
   private endTime = 0;
 
-  update(committed: string, draft: string, now: number, animate: boolean): void {
+  update(committed: string, draft: string, now: number, style: RevealStyle): void {
     const head = committed.replace(/\s+/g, ' ').trim();
     const tail = draft.replace(/\s+/g, ' ').trim();
     const separator = head && tail ? ' ' : '';
@@ -50,17 +54,22 @@ export class TextReveal {
     }
 
     const changedEnd = next.length - suffix;
-    let words = 0;
-    for (let i = prefix; i < changedEnd; i++) {
-      if (next[i] !== ' ' && (i === prefix || next[i - 1] === ' ')) {
-        words++;
+    // A slot is what appears at once: a whole word, or a single letter when typing.
+    const startsSlot = (i: number): boolean =>
+      style === 'typewriter' || (next[i] !== ' ' && next[i - 1] === ' ');
+    let slots = 1;
+    for (let i = prefix + 1; i < changedEnd; i++) {
+      if (startsSlot(i)) {
+        slots++;
       }
     }
-    // New words queue behind those still waiting, without exceeding the delay bound.
+    // New text queues behind what is still waiting, without exceeding the delay bound.
     const base = Math.max(now, previous[prefix - 1]?.start ?? now);
-    const step = Math.min(WORD_STAGGER_MS, Math.max(0, now + MAX_DELAY_MS - base) / (words || 1));
+    const stagger = style === 'typewriter' ? LETTER_STAGGER_MS : WORD_STAGGER_MS;
+    const step = Math.min(stagger, Math.max(0, now + MAX_DELAY_MS - base) / slots);
+    const fade = style === 'typewriter' ? 1 : WORD_FADE_MS;
 
-    let word = 0;
+    let slot = 0;
     this.units = next.map((text, i) => {
       if (i < prefix) {
         return previous[i]!;
@@ -68,15 +77,15 @@ export class TextReveal {
       if (i >= changedEnd) {
         return previous[previous.length - next.length + i]!;
       }
-      if (i > prefix && text !== ' ' && next[i - 1] === ' ') {
-        word++;
+      if (i > prefix && startsSlot(i)) {
+        slot++;
       }
-      return { text, start: animate ? base + word * step : -Infinity };
+      return { text, start: style === 'none' ? -Infinity : base + slot * step, fade };
     });
     this.draftIndex = tail
       ? this.units.length - Array.from(graphemes.segment(tail)).length
       : next.length;
-    this.endTime = this.units.reduce((end, unit) => Math.max(end, unit.start + WORD_FADE_MS), 0);
+    this.endTime = this.units.reduce((end, unit) => Math.max(end, unit.start + unit.fade), 0);
   }
 
   reset(): void {
@@ -93,7 +102,7 @@ export class TextReveal {
   segments(now: number): RevealSegment[] {
     const runs: RevealSegment[] = [];
     this.units.forEach((unit, i) => {
-      const progress = Math.max(0, Math.min(1, (now - unit.start) / WORD_FADE_MS));
+      const progress = Math.max(0, Math.min(1, (now - unit.start) / unit.fade));
       const opacity = Math.round(progress * OPACITY_STEPS) / OPACITY_STEPS;
       const draft = i >= this.draftIndex;
       const last = runs[runs.length - 1];

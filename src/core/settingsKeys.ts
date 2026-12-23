@@ -23,6 +23,7 @@ export const SETTINGS_GROUPS = {
     'live-preview-max-lines',
     'live-preview-font',
     'live-preview-line-height',
+    'live-preview-typewriter',
   ],
   panel: ['panel-indicator-enabled', 'panel-indicator-box', 'panel-indicator-offset'],
   languages: ['language-mode'],

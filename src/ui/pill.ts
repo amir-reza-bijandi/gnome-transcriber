@@ -57,6 +57,7 @@ export interface FloatingPillOptions {
   /** Pango font description; empty keeps the system interface font. */
   livePreviewFont?: string;
   livePreviewLineHeight?: number;
+  livePreviewTypewriter?: boolean;
   onCancel?: () => void;
 }
 
@@ -124,6 +125,7 @@ export class FloatingPill {
   private livePreviewMaxLines: number;
   private livePreviewFont: string;
   private livePreviewLineHeight: number;
+  private livePreviewTypewriter: boolean;
   private lastCommitted = '';
   private lastDraft = '';
   private readonly textReveal = new TextReveal();
@@ -155,6 +157,7 @@ export class FloatingPill {
     );
     this.livePreviewFont = options.livePreviewFont ?? '';
     this.livePreviewLineHeight = options.livePreviewLineHeight ?? DEFAULT_LIVE_PREVIEW_LINE_HEIGHT;
+    this.livePreviewTypewriter = options.livePreviewTypewriter ?? false;
     this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({
@@ -454,6 +457,14 @@ export class FloatingPill {
     this.renderLivePreview();
   }
 
+  setLivePreviewTypewriter(enabled: boolean): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.livePreviewTypewriter = enabled;
+  }
+
   setPosition(position: PillPosition): void {
     if (this.destroyed) {
       return;
@@ -509,7 +520,8 @@ export class FloatingPill {
 
     const now = GLib.get_monotonic_time() / 1000;
     const animate = St.Settings.get().enable_animations;
-    this.textReveal.update(this.lastCommitted, this.lastDraft, now, animate);
+    const revealStyle = this.livePreviewTypewriter ? 'typewriter' : 'words';
+    this.textReveal.update(this.lastCommitted, this.lastDraft, now, animate ? revealStyle : 'none');
     this.previewLineHeight = this.measurePreviewLineHeight();
     const markup = formatPreviewMarkup(
       this.textReveal.segments(now),

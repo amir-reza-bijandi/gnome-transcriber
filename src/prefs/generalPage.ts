@@ -1368,6 +1368,13 @@ export function buildGeneralPage(
   );
   pillGroup.add(previewLineHeightRow);
 
+  const typewriterRow = new Adw.SwitchRow({
+    title: 'Typewriter Effect',
+    subtitle: 'Reveal preview text letter by letter',
+  });
+  settings.bind('live-preview-typewriter', typewriterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+  pillGroup.add(typewriterRow);
+
   page.add(pillGroup);
 
   // --- Top Panel Indicator ---

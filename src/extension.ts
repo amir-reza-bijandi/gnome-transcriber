@@ -90,6 +90,7 @@ export default class TranscriberExtension extends Extension {
       livePreviewMaxLines: settings.get_int('live-preview-max-lines'),
       livePreviewFont: settings.get_string('live-preview-font'),
       livePreviewLineHeight: settings.get_double('live-preview-line-height'),
+      livePreviewTypewriter: settings.get_boolean('live-preview-typewriter'),
       onCancel: () => {
         this.sessionController?.cancel();
       },
@@ -334,6 +335,9 @@ export default class TranscriberExtension extends Extension {
       }),
       settings.connect('changed::live-preview-line-height', () => {
         this.pill?.setLivePreviewLineHeight(settings.get_double('live-preview-line-height'));
+      }),
+      settings.connect('changed::live-preview-typewriter', () => {
+        this.pill?.setLivePreviewTypewriter(settings.get_boolean('live-preview-typewriter'));
       }),
       settings.connect('changed::panel-indicator-enabled', () => {
         this.syncPanelIndicator();
