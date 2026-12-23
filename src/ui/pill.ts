@@ -469,6 +469,7 @@ export class FloatingPill {
 
     this.stopAnimationLoop();
     this.spinner.stop();
+    this.previewViewport.stopAnimation();
     this.container.remove_all_transitions();
     this.pillBox.remove_all_transitions();
     this.previewBox.remove_all_transitions();
@@ -542,7 +543,10 @@ export class FloatingPill {
       this.pillBox.remove_all_transitions();
     }
 
-    this.previewLabel.clutter_text.set_markup(markup);
+    this.previewViewport.setMarkup(
+      markup,
+      wasVisible && !wasHiding && St.Settings.get().enable_animations,
+    );
     this.previewBox.show();
 
     if (this.container.visible) {
@@ -693,7 +697,7 @@ export class FloatingPill {
     this.isPreviewHiding = false;
     this.lastCommitted = '';
     this.lastDraft = '';
-    this.previewLabel.clutter_text.set_markup('');
+    this.previewViewport.setMarkup('', false);
     this.pillBox.remove_all_transitions();
     this.pillBox.translation_y = 0;
     this.previewBox.remove_all_transitions();

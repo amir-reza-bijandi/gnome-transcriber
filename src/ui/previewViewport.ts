@@ -3,6 +3,8 @@ import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+const ANIMATION_DURATION_MS = 160;
+
 /**
  * Clips a wrapping label to its last `maxLines` lines, so older lines scroll off the top
  * as text is appended.
@@ -11,6 +13,9 @@ export const PreviewViewport = GObject.registerClass(
   class TranscriberPreviewViewport extends St.Widget {
     private label: St.Label | null = null;
     private maxLines = 1;
+    private timeline: Clutter.Timeline | null = null;
+    /** Distance the text still has to glide when the running animation started. */
+    private scrollDistance = 0;
 
     setLabel(label: St.Label): void {
       this.label = label;
@@ -20,6 +25,50 @@ export const PreviewViewport = GObject.registerClass(
 
     setMaxLines(maxLines: number): void {
       this.maxLines = maxLines;
+      this.queue_relayout();
+    }
+
+    /** Replaces the text; with `animate`, older lines glide to their new place. */
+    setMarkup(markup: string, animate: boolean): void {
+      if (!this.label) {
+        return;
+      }
+      const before = animate ? this.measureFullHeight() : 0;
+      this.label.clutter_text.set_markup(markup);
+      if (!animate) {
+        this.stopAnimation();
+        return;
+      }
+      const delta = this.measureFullHeight() - before;
+      if (delta !== 0) {
+        this.startAnimation(delta + this.remainingScroll());
+      }
+    }
+
+    stopAnimation(): void {
+      this.timeline?.stop();
+      this.timeline = null;
+      this.queue_relayout();
+    }
+
+    private measureFullHeight(): number {
+      const [, width] = this.get_preferred_width(-1);
+      return this.label?.get_preferred_height(width)[1] ?? 0;
+    }
+
+    private remainingScroll(): number {
+      return this.timeline ? this.scrollDistance * (1 - this.timeline.get_progress()) : 0;
+    }
+
+    private startAnimation(scrollDistance: number): void {
+      this.timeline?.stop();
+      this.scrollDistance = scrollDistance;
+      const timeline = Clutter.Timeline.new_for_actor(this, ANIMATION_DURATION_MS);
+      timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
+      timeline.connect('new-frame', () => this.queue_relayout());
+      timeline.connect('completed', () => this.stopAnimation());
+      this.timeline = timeline;
+      timeline.start();
       this.queue_relayout();
     }
 
@@ -61,9 +110,8 @@ export const PreviewViewport = GObject.registerClass(
       const height = box.get_height();
       const [, fullHeight] = this.label.get_preferred_height(width);
       // Bottom-anchor the full text: the overflow sits above the clip.
-      this.label.allocate(
-        new Clutter.ActorBox({ x1: 0, y1: height - fullHeight, x2: width, y2: height }),
-      );
+      const y1 = height - fullHeight + this.remainingScroll();
+      this.label.allocate(new Clutter.ActorBox({ x1: 0, y1, x2: width, y2: y1 + fullHeight }));
     }
   },
 );
