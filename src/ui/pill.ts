@@ -30,7 +30,7 @@ const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
 const DEFAULT_LIVE_PREVIEW_LINE_HEIGHT = 1.5;
-const DEFAULT_LIVE_PREVIEW_WIDTH = 452;
+const DEFAULT_LIVE_PREVIEW_WIDTH = 384;
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -115,7 +115,7 @@ export class FloatingPill {
     );
     this.livePreviewFont = options.livePreviewFont ?? '';
     this.livePreviewLineHeight = options.livePreviewLineHeight ?? DEFAULT_LIVE_PREVIEW_LINE_HEIGHT;
-    this.livePreviewAnimation = options.livePreviewAnimation ?? 'fade';
+    this.livePreviewAnimation = options.livePreviewAnimation ?? 'rise';
     this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({

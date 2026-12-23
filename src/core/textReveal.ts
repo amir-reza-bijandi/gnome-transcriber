@@ -11,7 +11,7 @@ export interface RevealSegment {
   draft: boolean;
 }
 
-export const REVEAL_STYLES = ['none', 'fade', 'rise', 'wipe', 'highlight', 'typewriter'] as const;
+export const REVEAL_STYLES = ['rise', 'none', 'fade', 'wipe', 'highlight', 'typewriter'] as const;
 
 export type RevealStyle = (typeof REVEAL_STYLES)[number];
 

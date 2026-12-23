@@ -61,9 +61,9 @@ const PILL_POSITIONS: readonly ChoiceOption<PillPosition>[] = [
 ];
 
 const PREVIEW_ANIMATIONS: readonly ChoiceOption<RevealStyle>[] = [
+  { value: 'rise', label: 'Rise' },
   { value: 'none', label: 'None' },
   { value: 'fade', label: 'Fade' },
-  { value: 'rise', label: 'Rise' },
   { value: 'wipe', label: 'Wipe' },
   { value: 'highlight', label: 'Highlight' },
   { value: 'typewriter', label: 'Typewriter' },

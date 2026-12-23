@@ -567,7 +567,7 @@ export default class TranscriberExtension extends Extension {
 
   private readPreviewAnimation(): RevealStyle {
     const raw = this.settings?.get_string('live-preview-animation');
-    return REVEAL_STYLES.find((style) => style === raw) ?? 'fade';
+    return REVEAL_STYLES.find((style) => style === raw) ?? 'rise';
   }
 
   private readPillVisualizerStyle(): PillVisualizerStyle {

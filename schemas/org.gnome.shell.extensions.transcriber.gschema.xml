@@ -131,7 +131,7 @@
 
     <key name="live-preview-width" type="i">
       <range min="240" max="640"/>
-      <default>452</default>
+      <default>384</default>
       <summary>Live preview text width</summary>
       <description>Width in logical pixels of the text in the live preview box.</description>
     </key>
@@ -157,14 +157,14 @@
 
     <key name="live-preview-animation" type="s">
       <choices>
+        <choice value="rise"/>
         <choice value="none"/>
         <choice value="fade"/>
-        <choice value="rise"/>
         <choice value="wipe"/>
         <choice value="highlight"/>
         <choice value="typewriter"/>
       </choices>
-      <default>'fade'</default>
+      <default>'rise'</default>
       <summary>Live preview text animation</summary>
       <description>How new words appear in the live preview. Has no effect when animations are disabled.</description>
     </key>
