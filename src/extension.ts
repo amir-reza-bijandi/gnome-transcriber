@@ -9,6 +9,7 @@ import { formatOsdErrorMessage } from './core/errorMessage.js';
 import { createGjsModelDownloader, getDefaultModelsDir } from './core/gjsDownloaderAdapter.js';
 import { createGjsHistoryStore } from './core/gjsHistoryAdapter.js';
 import { getHelperPath } from './core/helperPath.js';
+import { REVEAL_STYLES, type RevealStyle } from './core/textReveal.js';
 import type { HistoryStore } from './core/history.js';
 import {
   SessionController,
@@ -92,7 +93,7 @@ export default class TranscriberExtension extends Extension {
       livePreviewCentered: settings.get_boolean('live-preview-center'),
       livePreviewFont: settings.get_string('live-preview-font'),
       livePreviewLineHeight: settings.get_double('live-preview-line-height'),
-      livePreviewTypewriter: settings.get_boolean('live-preview-typewriter'),
+      livePreviewAnimation: this.readPreviewAnimation(),
       onCancel: () => {
         this.sessionController?.cancel();
       },
@@ -344,8 +345,8 @@ export default class TranscriberExtension extends Extension {
       settings.connect('changed::live-preview-line-height', () => {
         this.pill?.setLivePreviewLineHeight(settings.get_double('live-preview-line-height'));
       }),
-      settings.connect('changed::live-preview-typewriter', () => {
-        this.pill?.setLivePreviewTypewriter(settings.get_boolean('live-preview-typewriter'));
+      settings.connect('changed::live-preview-animation', () => {
+        this.pill?.setLivePreviewAnimation(this.readPreviewAnimation());
       }),
       settings.connect('changed::panel-indicator-enabled', () => {
         this.syncPanelIndicator();
@@ -562,6 +563,11 @@ export default class TranscriberExtension extends Extension {
       return raw;
     }
     return 'top';
+  }
+
+  private readPreviewAnimation(): RevealStyle {
+    const raw = this.settings?.get_string('live-preview-animation');
+    return REVEAL_STYLES.find((style) => style === raw) ?? 'fade';
   }
 
   private readPillVisualizerStyle(): PillVisualizerStyle {

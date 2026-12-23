@@ -13,6 +13,7 @@ import type {
 import { getHelperPath, helperInstallCommand, helperVersion } from '../core/helperPath.js';
 import { clampDuckVolumePercent } from '../core/audioDucking.js';
 import { SETTINGS_GROUPS } from '../core/settingsKeys.js';
+import type { RevealStyle } from '../core/textReveal.js';
 import {
   CUSTOM_SOUND_OPTION_ID,
   SOUND_CUE_PRESETS,
@@ -57,6 +58,15 @@ const PILL_POSITIONS: readonly ChoiceOption<PillPosition>[] = [
   { value: 'bottom', label: 'Bottom' },
   { value: 'top', label: 'Top' },
   { value: 'hidden', label: 'Hidden' },
+];
+
+const PREVIEW_ANIMATIONS: readonly ChoiceOption<RevealStyle>[] = [
+  { value: 'none', label: 'None' },
+  { value: 'fade', label: 'Fade' },
+  { value: 'rise', label: 'Rise' },
+  { value: 'wipe', label: 'Wipe' },
+  { value: 'highlight', label: 'Highlight' },
+  { value: 'typewriter', label: 'Typewriter' },
 ];
 
 type PanelBox = 'left' | 'center' | 'right';
@@ -1388,12 +1398,16 @@ export function buildGeneralPage(
   );
   pillGroup.add(previewLineHeightRow);
 
-  const typewriterRow = new Adw.SwitchRow({
-    title: 'Typewriter Effect',
-    subtitle: 'Reveal preview text letter by letter',
-  });
-  settings.bind('live-preview-typewriter', typewriterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
-  pillGroup.add(typewriterRow);
+  pillGroup.add(
+    createChoiceComboRow(
+      settings,
+      'live-preview-animation',
+      'Live Preview Text Animation',
+      'How new words appear',
+      PREVIEW_ANIMATIONS,
+      registerCleanup,
+    ),
+  );
 
   page.add(pillGroup);
 

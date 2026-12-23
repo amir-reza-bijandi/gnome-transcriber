@@ -14,7 +14,7 @@ import {
   type RgbaColor,
 } from './visualizerEngine.js';
 import { PreviewText } from './previewText.js';
-import { TextReveal } from '../core/textReveal.js';
+import { TextReveal, type RevealStyle } from '../core/textReveal.js';
 
 const VISUALIZER_FRAME_INTERVAL_MS = 16;
 const DEFAULT_ACCENT_COLOR: RgbaColor = {
@@ -55,7 +55,7 @@ export interface FloatingPillOptions {
   /** Pango font description; empty keeps the system interface font. */
   livePreviewFont?: string;
   livePreviewLineHeight?: number;
-  livePreviewTypewriter?: boolean;
+  livePreviewAnimation?: RevealStyle;
   onCancel?: () => void;
 }
 
@@ -85,7 +85,7 @@ export class FloatingPill {
   private livePreviewMaxLines: number;
   private livePreviewFont: string;
   private livePreviewLineHeight: number;
-  private livePreviewTypewriter: boolean;
+  private livePreviewAnimation: RevealStyle;
   private lastCommitted = '';
   private lastDraft = '';
   private readonly textReveal = new TextReveal();
@@ -115,7 +115,7 @@ export class FloatingPill {
     );
     this.livePreviewFont = options.livePreviewFont ?? '';
     this.livePreviewLineHeight = options.livePreviewLineHeight ?? DEFAULT_LIVE_PREVIEW_LINE_HEIGHT;
-    this.livePreviewTypewriter = options.livePreviewTypewriter ?? false;
+    this.livePreviewAnimation = options.livePreviewAnimation ?? 'fade';
     this.onCancel = options.onCancel;
 
     this.container = new St.BoxLayout({
@@ -427,12 +427,12 @@ export class FloatingPill {
     this.renderLivePreview();
   }
 
-  setLivePreviewTypewriter(enabled: boolean): void {
+  setLivePreviewAnimation(style: RevealStyle): void {
     if (this.destroyed) {
       return;
     }
 
-    this.livePreviewTypewriter = enabled;
+    this.livePreviewAnimation = style;
   }
 
   setPosition(position: PillPosition): void {
@@ -490,8 +490,9 @@ export class FloatingPill {
 
     const now = GLib.get_monotonic_time() / 1000;
     const animate = St.Settings.get().enable_animations;
-    const revealStyle = this.livePreviewTypewriter ? 'typewriter' : 'words';
-    this.textReveal.update(this.lastCommitted, this.lastDraft, now, animate ? revealStyle : 'none');
+    const style = animate ? this.livePreviewAnimation : 'none';
+    this.textReveal.update(this.lastCommitted, this.lastDraft, now, style);
+    this.previewText.setAnimation(style);
     const segments = this.textReveal.segments(now);
     if (segments.length === 0) {
       if (this.previewBox.visible) {
@@ -560,9 +561,9 @@ export class FloatingPill {
     }
   }
 
-  /** Advances the word animation; only opacity changes, so the layout stays put. */
+  /** Advances the word animation; words keep their places, so the layout stays put. */
   private stepTextReveal(now: number): void {
-    this.previewText.setOpacities(this.textReveal.segments(now));
+    this.previewText.setProgress(this.textReveal.segments(now));
     this.isRevealPending = this.textReveal.isAnimating(now);
   }
 

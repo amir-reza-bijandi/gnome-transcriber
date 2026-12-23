@@ -25,7 +25,7 @@ export const SETTINGS_GROUPS = {
     'live-preview-center',
     'live-preview-font',
     'live-preview-line-height',
-    'live-preview-typewriter',
+    'live-preview-animation',
   ],
   panel: ['panel-indicator-enabled', 'panel-indicator-box', 'panel-indicator-offset'],
   languages: ['language-mode'],

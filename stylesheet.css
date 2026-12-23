@@ -69,6 +69,7 @@
 }
 
 .transcriber-pill-preview {
+  -preview-highlight: -st-accent-color;
   font-size: 13px;
   font-weight: normal;
 }

@@ -155,10 +155,18 @@
       <description>Multiplier of the preview font's line height, applied to every line whichever font draws it.</description>
     </key>
 
-    <key name="live-preview-typewriter" type="b">
-      <default>false</default>
-      <summary>Typewriter effect in the live preview</summary>
-      <description>Reveal preview text letter by letter instead of fading in whole words. Has no effect when animations are disabled.</description>
+    <key name="live-preview-animation" type="s">
+      <choices>
+        <choice value="none"/>
+        <choice value="fade"/>
+        <choice value="rise"/>
+        <choice value="wipe"/>
+        <choice value="highlight"/>
+        <choice value="typewriter"/>
+      </choices>
+      <default>'fade'</default>
+      <summary>Live preview text animation</summary>
+      <description>How new words appear in the live preview. Has no effect when animations are disabled.</description>
     </key>
 
     <key name="panel-indicator-enabled" type="b">

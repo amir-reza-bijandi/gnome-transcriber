@@ -5,10 +5,26 @@ import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 import St from 'gi://St';
 import type Cairo from 'cairo';
-import type { RevealSegment } from '../core/textReveal.js';
+import type { RevealSegment, RevealStyle } from '../core/textReveal.js';
 
 const ANIMATION_DURATION_MS = 160;
 const DRAFT_ALPHA = 0.55;
+/** How far below its line a word starts in the rise style. */
+const RISE_PX = 5;
+/** Share of the accent color in a new word in the highlight style; the rest is the text color. */
+const HIGHLIGHT_ACCENT_SHARE = 0.75;
+
+const utf8 = new TextEncoder();
+
+/** A word the wipe style has not fully uncovered, as UTF-8 byte indexes into the text. */
+interface Covered {
+  start: number;
+  end: number;
+  /** Where its last character starts. */
+  last: number;
+  progress: number;
+  rtl: boolean;
+}
 
 interface Placement {
   height: number;
@@ -30,6 +46,8 @@ export const PreviewText = GObject.registerClass(
   class TranscriberPreviewText extends St.DrawingArea {
     private segments: RevealSegment[] = [];
     private markup = '';
+    private covered: Covered[] = [];
+    private animation: RevealStyle = 'fade';
     private font = '';
     private lineHeight = 1.5;
     private maxLines = 1;
@@ -47,6 +65,13 @@ export const PreviewText = GObject.registerClass(
     setWidth(width: number): void {
       this.set_style(`width: ${width}px;`);
       this.releaseHeight();
+    }
+
+    setAnimation(animation: RevealStyle): void {
+      this.animation = animation;
+      if (this.segments.length > 0 && this.applyMarkup()) {
+        this.queue_repaint();
+      }
     }
 
     /** Centers the text while it fits on one line; longer text follows its direction. */
@@ -77,6 +102,7 @@ export const PreviewText = GObject.registerClass(
     clear(): void {
       this.segments = [];
       this.markup = '';
+      this.covered = [];
       this.grid?.layout.set_text('', -1);
       this.heldLines = 0;
       this.stopAnimation();
@@ -108,10 +134,11 @@ export const PreviewText = GObject.registerClass(
       this.queue_repaint();
     }
 
-    /** Changes only how visible each part is, leaving a running glide untouched. */
-    setOpacities(segments: RevealSegment[]): void {
+    /** Changes only how far each part has animated, leaving a running glide untouched. */
+    setProgress(segments: RevealSegment[]): void {
       this.segments = segments;
-      if (this.applyMarkup()) {
+      // A wipe moves its clip without changing the markup.
+      if (this.applyMarkup() || this.animation === 'wipe') {
         this.queue_repaint();
       }
     }
@@ -152,16 +179,55 @@ export const PreviewText = GObject.registerClass(
     /** Returns whether the layout changed. */
     private applyMarkup(): boolean {
       const { layout } = this.ensureGrid();
-      const themeAlpha = this.get_theme_node().get_foreground_color().alpha / 255;
+      const theme = this.get_theme_node();
+      const color = theme.get_foreground_color();
+      const [hasAccent, accent] = theme.lookup_color('-preview-highlight', false);
+      const themeAlpha = color.alpha / 255;
+      let bytes = 0;
+      this.covered = [];
       const markup = this.segments
-        .map(({ text, opacity, draft }) => {
-          const escaped = GLib.markup_escape_text(text, -1);
-          const percent = Math.round(opacity * (draft ? DRAFT_ALPHA : 1) * themeAlpha * 100);
-          if (percent === 100) {
-            return escaped;
+        .map(({ text, progress, draft }) => {
+          const attributes: string[] = [];
+          let visibility = 1;
+          if (this.animation === 'fade' || this.animation === 'rise') {
+            visibility = progress;
+          } else if (this.animation === 'typewriter') {
+            visibility = progress > 0 ? 1 : 0;
           }
-          // Pango rejects an alpha of zero, so hidden text gets the smallest value instead.
-          return `<span alpha="${percent === 0 ? '1' : `${percent}%`}">${escaped}</span>`;
+          if (this.animation === 'rise' && progress < 1) {
+            // Whole pixels, or the glyphs shimmer on the way up.
+            attributes.push(`rise="${-Math.round((1 - progress) * RISE_PX) * Pango.SCALE}"`);
+          }
+          if (this.animation === 'highlight' && progress < 1 && hasAccent) {
+            const share = (1 - progress) * HIGHLIGHT_ACCENT_SHARE;
+            const mixed = (['red', 'green', 'blue'] as const)
+              .map((channel) =>
+                Math.round(color[channel] + (accent[channel] - color[channel]) * share)
+                  .toString(16)
+                  .padStart(2, '0'),
+              )
+              .join('');
+            attributes.push(`foreground="#${mixed}"`);
+          }
+          if (this.animation === 'wipe') {
+            const length = utf8.encode(text).length;
+            if (progress < 1) {
+              const rtl = Pango.find_base_dir(text, -1) === Pango.Direction.RTL;
+              const end = bytes + length;
+              const last = end - utf8.encode(Array.from(text).at(-1)).length;
+              this.covered.push({ start: bytes, end, last, progress, rtl });
+            }
+            bytes += length;
+          }
+          const percent = Math.round(visibility * (draft ? DRAFT_ALPHA : 1) * themeAlpha * 100);
+          if (percent !== 100) {
+            // Pango rejects an alpha of zero, so hidden text gets the smallest value instead.
+            attributes.push(`alpha="${percent === 0 ? '1' : `${percent}%`}"`);
+          }
+          const escaped = GLib.markup_escape_text(text, -1);
+          return attributes.length > 0
+            ? `<span ${attributes.join(' ')}>${escaped}</span>`
+            : escaped;
         })
         .join('');
       if (markup === this.markup) {
@@ -247,6 +313,40 @@ export const PreviewText = GObject.registerClass(
       this.queue_relayout();
     }
 
+    /**
+     * Clips out what the wipe has not reached on this line: the end of each word in its own
+     * reading direction. `lineX` is where the line is drawn.
+     */
+    private clipCovered(
+      cr: Cairo.Context,
+      line: Pango.LayoutLine,
+      lineX: number,
+      band: { top: number; height: number; width: number; surfaceHeight: number },
+    ): void {
+      const lineEnd = line.start_index + line.length;
+      let clipped = false;
+      for (const { start, end, last, progress, rtl } of this.covered) {
+        if (start >= lineEnd || end <= line.start_index) {
+          continue;
+        }
+        // Not get_x_ranges(): its binding drops the end of every range.
+        const first = line.index_to_x(Math.max(start, line.start_index), false);
+        const final =
+          end <= lineEnd ? line.index_to_x(last, true) : line.index_to_x(lineEnd, false);
+        const width = Math.abs(final - first) / Pango.SCALE;
+        const hidden = width * (1 - progress);
+        const left = lineX + Math.min(first, final) / Pango.SCALE;
+        cr.rectangle(rtl ? left : left + width - hidden, band.top, hidden, band.height);
+        clipped = true;
+      }
+      if (clipped) {
+        cr.rectangle(0, 0, band.width, band.surfaceHeight);
+        // Even-odd turns the word rectangles into holes in the surface-sized one.
+        cr.setFillRule(1);
+        cr.clip();
+      }
+    }
+
     override vfunc_get_preferred_height(forWidth: number): [number, number] {
       const width = forWidth >= 0 ? forWidth : this.get_preferred_width(-1)[1];
       const { height } = this.animated(this.target(width));
@@ -268,7 +368,7 @@ export const PreviewText = GObject.registerClass(
         }
         // Never ask for the allocation here: a pending relayout would run on the spot and
         // repaint again, freeing the buffer being drawn into and crashing the Shell.
-        const [width] = this.get_surface_size();
+        const [width, surfaceHeight] = this.get_surface_size();
         const { offset, edge } = this.animated(this.target(width));
         const { layout, pitch, baseline } = this.ensureGrid();
         const rtl = this.isRightToLeft();
@@ -284,8 +384,16 @@ export const PreviewText = GObject.registerClass(
           if (index === 0) {
             x = rtl ? edge - extents.width / Pango.SCALE : edge;
           }
-          cr.moveTo(x, offset + index * pitch + baseline);
-          PangoCairo.show_layout_line(cr, lines.get_line_readonly()!);
+          const line = lines.get_line_readonly()!;
+          const top = offset + index * pitch;
+          cr.save();
+          if (this.covered.length > 0) {
+            const band = { top, height: pitch, width, surfaceHeight };
+            this.clipCovered(cr, line, x, band);
+          }
+          cr.moveTo(x, top + baseline);
+          PangoCairo.show_layout_line(cr, line);
+          cr.restore();
           index++;
         } while (lines.next_line());
       } finally {
