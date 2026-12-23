@@ -129,6 +129,13 @@
       <description>Maximum number of wrapped lines shown in the live preview box below the pill.</description>
     </key>
 
+    <key name="live-preview-width" type="i">
+      <range min="240" max="640"/>
+      <default>452</default>
+      <summary>Live preview text width</summary>
+      <description>Width in logical pixels of the text in the live preview box.</description>
+    </key>
+
     <key name="live-preview-font" type="s">
       <default>''</default>
       <summary>Live preview font</summary>

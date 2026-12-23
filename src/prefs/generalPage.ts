@@ -1347,6 +1347,19 @@ export function buildGeneralPage(
   );
   pillGroup.add(previewMaxLinesRow);
 
+  const previewWidthRow = new Adw.SpinRow({
+    title: 'Live Preview Width',
+    adjustment: new Gtk.Adjustment({
+      lower: 240,
+      upper: 640,
+      step_increment: 10,
+      page_increment: 50,
+      value: settings.get_int('live-preview-width'),
+    }),
+  });
+  settings.bind('live-preview-width', previewWidthRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+  pillGroup.add(previewWidthRow);
+
   pillGroup.add(createPreviewFontRow(settings, registerCleanup));
 
   const previewLineHeightRow = new Adw.SpinRow({

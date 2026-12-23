@@ -33,6 +33,12 @@ export const PreviewText = GObject.registerClass(
     /** Called on each animation frame, so the owner can re-anchor the resizing card. */
     onFrame: (() => void) | null = null;
 
+    /** Width of the text in logical pixels; the card adds its padding around it. */
+    setWidth(width: number): void {
+      this.set_style(`width: ${width}px;`);
+      this.releaseHeight();
+    }
+
     setTextStyle(font: string, lineHeight: number): void {
       this.font = font;
       this.lineHeight = lineHeight;

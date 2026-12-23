@@ -30,6 +30,7 @@ const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
 const DEFAULT_LIVE_PREVIEW_LINE_HEIGHT = 1.5;
+const DEFAULT_LIVE_PREVIEW_WIDTH = 452;
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
 const OVERLAY_SLIDE_OFFSET_PX = 8;
@@ -49,6 +50,7 @@ export interface FloatingPillOptions {
   visualizerSensitivity?: number;
   livePreviewEnabled?: boolean;
   livePreviewMaxLines?: number;
+  livePreviewWidth?: number;
   /** Pango font description; empty keeps the system interface font. */
   livePreviewFont?: string;
   livePreviewLineHeight?: number;
@@ -258,6 +260,7 @@ export class FloatingPill {
     });
 
     this.previewText = new PreviewText({ style_class: 'transcriber-pill-preview' });
+    this.previewText.setWidth(options.livePreviewWidth ?? DEFAULT_LIVE_PREVIEW_WIDTH);
     this.previewText.setTextStyle(this.livePreviewFont, this.livePreviewLineHeight);
     this.previewText.setMaxLines(this.livePreviewMaxLines);
     this.previewText.onFrame = () => {
@@ -383,6 +386,15 @@ export class FloatingPill {
     if (this.container.visible && this.previewBox.visible) {
       this.reposition();
     }
+  }
+
+  setLivePreviewWidth(width: number): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.previewText.setWidth(width);
+    this.renderLivePreview();
   }
 
   setLivePreviewFont(font: string): void {
