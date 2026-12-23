@@ -13,6 +13,7 @@ import {
   type CairoContextLike,
   type RgbaColor,
 } from './visualizerEngine.js';
+import { PreviewViewport } from './previewViewport.js';
 
 const VISUALIZER_FRAME_INTERVAL_MS = 16;
 const DEFAULT_ACCENT_COLOR: RgbaColor = {
@@ -27,7 +28,6 @@ const PILL_TOP_MARGIN = 48;
 const DEFAULT_LIVE_PREVIEW_MAX_LINES = 4;
 const MIN_LIVE_PREVIEW_LINES = 1;
 const MAX_LIVE_PREVIEW_LINES = 6;
-const PREVIEW_LINE_HEIGHT_PX = 24;
 const PREVIEW_LINE_HEIGHT_FACTOR = '1.5';
 const OVERLAY_SHOW_DURATION_MS = 160;
 const OVERLAY_HIDE_DURATION_MS = 140;
@@ -112,6 +112,7 @@ export class FloatingPill {
   private readonly onCancel?: () => void;
   private readonly previewBox: St.BoxLayout;
   private readonly previewLabel: St.Label;
+  private readonly previewViewport: InstanceType<typeof PreviewViewport>;
 
   private state: SessionState = 'IDLE';
   private position: PillPosition;
@@ -290,15 +291,16 @@ export class FloatingPill {
     this.previewLabel = new St.Label({
       text: '',
       style_class: 'transcriber-pill-preview',
-      y_align: Clutter.ActorAlign.START,
     });
-    this.previewLabel.clutter_text.ellipsize = Pango.EllipsizeMode.START;
+    this.previewLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
     this.previewLabel.clutter_text.line_wrap = true;
     this.previewLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
     this.previewLabel.clutter_text.single_line_mode = false;
     this.previewLabel.clutter_text.use_markup = true;
-    this.applyPreviewMaxLinesStyle();
-    this.previewBox.add_child(this.previewLabel);
+    this.previewViewport = new PreviewViewport();
+    this.previewViewport.setLabel(this.previewLabel);
+    this.previewViewport.setMaxLines(this.livePreviewMaxLines);
+    this.previewBox.add_child(this.previewViewport);
     this.container.add_child(this.previewBox);
 
     Main.layoutManager.uiGroup.add_child(this.container);
@@ -412,7 +414,7 @@ export class FloatingPill {
     }
 
     this.livePreviewMaxLines = this.clampPreviewLines(maxLines);
-    this.applyPreviewMaxLinesStyle();
+    this.previewViewport.setMaxLines(this.livePreviewMaxLines);
     if (this.container.visible && this.previewBox.visible) {
       this.reposition();
     }
@@ -482,13 +484,13 @@ export class FloatingPill {
     if (direction === 'rtl') {
       this.previewLabel.set_text_direction(Clutter.TextDirection.RTL);
       this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.RTL);
-      this.previewLabel.x_align = Clutter.ActorAlign.END;
+      this.previewViewport.x_align = Clutter.ActorAlign.END;
       this.previewLabel.remove_style_class_name('transcriber-pill-preview-ltr');
       this.previewLabel.add_style_class_name('transcriber-pill-preview-rtl');
     } else {
       this.previewLabel.set_text_direction(Clutter.TextDirection.LTR);
       this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.LTR);
-      this.previewLabel.x_align = Clutter.ActorAlign.START;
+      this.previewViewport.x_align = Clutter.ActorAlign.START;
       this.previewLabel.remove_style_class_name('transcriber-pill-preview-rtl');
       this.previewLabel.add_style_class_name('transcriber-pill-preview-ltr');
     }
@@ -832,11 +834,6 @@ export class FloatingPill {
       return DEFAULT_LIVE_PREVIEW_MAX_LINES;
     }
     return Math.max(MIN_LIVE_PREVIEW_LINES, Math.min(MAX_LIVE_PREVIEW_LINES, Math.round(lines)));
-  }
-
-  private applyPreviewMaxLinesStyle(): void {
-    const maxHeightPx = this.livePreviewMaxLines * PREVIEW_LINE_HEIGHT_PX;
-    this.previewLabel.set_style(`max-height: ${maxHeightPx}px;`);
   }
 
   private showOverlay(): void {
