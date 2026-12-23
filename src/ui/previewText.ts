@@ -218,9 +218,9 @@ export const PreviewText = GObject.registerClass(
 
     override vfunc_style_changed(): void {
       this.grid = null;
+      // The parent repaints.
       super.vfunc_style_changed();
       this.queue_relayout();
-      this.queue_repaint();
     }
 
     override vfunc_repaint(): void {
@@ -229,7 +229,9 @@ export const PreviewText = GObject.registerClass(
         if (this.segments.length === 0) {
           return;
         }
-        const width = this.get_allocation_box().get_width();
+        // Never ask for the allocation here: a pending relayout would run on the spot and
+        // repaint again, freeing the buffer being drawn into and crashing the Shell.
+        const [width] = this.get_surface_size();
         const { offset } = this.animated(this.target(width));
         const { layout, pitch, baseline } = this.ensureGrid();
         const color = this.get_theme_node().get_foreground_color();
