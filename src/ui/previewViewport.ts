@@ -16,6 +16,9 @@ export const PreviewViewport = GObject.registerClass(
     private timeline: Clutter.Timeline | null = null;
     /** Distance the text still has to glide when the running animation started. */
     private scrollDistance = 0;
+    private startHeight = 0;
+    /** Called on each animation frame, so the owner can re-anchor the resizing card. */
+    onFrame: (() => void) | null = null;
 
     setLabel(label: St.Label): void {
       this.label = label;
@@ -28,12 +31,15 @@ export const PreviewViewport = GObject.registerClass(
       this.queue_relayout();
     }
 
-    /** Replaces the text; with `animate`, older lines glide to their new place. */
+    /** Replaces the text; with `animate`, the card grows and older lines glide into place. */
     setMarkup(markup: string, animate: boolean): void {
       if (!this.label) {
         return;
       }
       const before = animate ? this.measureFullHeight() : 0;
+      const shownHeight = animate
+        ? this.get_preferred_height(this.get_preferred_width(-1)[1])[1]
+        : 0;
       this.label.clutter_text.set_markup(markup);
       if (!animate) {
         this.stopAnimation();
@@ -41,7 +47,7 @@ export const PreviewViewport = GObject.registerClass(
       }
       const delta = this.measureFullHeight() - before;
       if (delta !== 0) {
-        this.startAnimation(delta + this.remainingScroll());
+        this.startAnimation(delta + this.remainingScroll(), shownHeight);
       }
     }
 
@@ -60,13 +66,20 @@ export const PreviewViewport = GObject.registerClass(
       return this.timeline ? this.scrollDistance * (1 - this.timeline.get_progress()) : 0;
     }
 
-    private startAnimation(scrollDistance: number): void {
+    private startAnimation(scrollDistance: number, startHeight: number): void {
       this.timeline?.stop();
       this.scrollDistance = scrollDistance;
+      this.startHeight = startHeight;
       const timeline = Clutter.Timeline.new_for_actor(this, ANIMATION_DURATION_MS);
       timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
-      timeline.connect('new-frame', () => this.queue_relayout());
-      timeline.connect('completed', () => this.stopAnimation());
+      timeline.connect('new-frame', () => {
+        this.queue_relayout();
+        this.onFrame?.();
+      });
+      timeline.connect('completed', () => {
+        this.stopAnimation();
+        this.onFrame?.();
+      });
       this.timeline = timeline;
       timeline.start();
       this.queue_relayout();
@@ -77,8 +90,18 @@ export const PreviewViewport = GObject.registerClass(
     }
 
     override vfunc_get_preferred_height(forWidth: number): [number, number] {
+      let height = this.measureClippedHeight(forWidth);
+      if (this.timeline) {
+        const progress = this.timeline.get_progress();
+        height = Math.round(this.startHeight + (height - this.startHeight) * progress);
+      }
+      return [height, height];
+    }
+
+    /** Height of the last `maxLines` lines of the text. */
+    private measureClippedHeight(forWidth: number): number {
       if (!this.label) {
-        return [0, 0];
+        return 0;
       }
       const [, fullHeight] = this.label.get_preferred_height(forWidth);
       // ClutterText lays out in device pixels, so the wrap width has to be scaled to match.
@@ -88,7 +111,7 @@ export const PreviewViewport = GObject.registerClass(
       }
       const hiddenLines = layout.get_line_count() - this.maxLines;
       if (hiddenLines <= 0) {
-        return [fullHeight, fullHeight];
+        return fullHeight;
       }
 
       const iter = layout.get_iter();
@@ -97,8 +120,7 @@ export const PreviewViewport = GObject.registerClass(
       }
       const [firstVisibleY] = iter.get_line_yrange();
       const [, layoutHeight] = layout.get_size();
-      const height = Math.round(fullHeight * (1 - firstVisibleY / layoutHeight));
-      return [height, height];
+      return Math.round(fullHeight * (1 - firstVisibleY / layoutHeight));
     }
 
     override vfunc_allocate(box: Clutter.ActorBox): void {

@@ -314,6 +314,11 @@ export class FloatingPill {
     this.previewViewport = new PreviewViewport();
     this.previewViewport.setLabel(this.previewLabel);
     this.previewViewport.setMaxLines(this.livePreviewMaxLines);
+    this.previewViewport.onFrame = () => {
+      if (this.container.visible) {
+        this.reposition();
+      }
+    };
     this.previewBox.add_child(this.previewViewport);
     this.container.add_child(this.previewBox);
 
@@ -570,6 +575,7 @@ export class FloatingPill {
           mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
       } else if (!wasVisible) {
+        // Later height changes are animated frame by frame by the viewport.
         if (deltaY !== 0) {
           this.pillBox.remove_all_transitions();
           this.pillBox.translation_y = deltaY;
@@ -583,23 +589,6 @@ export class FloatingPill {
         this.previewBox.opacity = 0;
         this.previewBox.translation_y =
           this.position === 'top' ? -OVERLAY_SLIDE_OFFSET_PX : OVERLAY_SLIDE_OFFSET_PX;
-        this.previewBox.ease({
-          opacity: 255,
-          translationY: 0,
-          duration: OVERLAY_SHOW_DURATION_MS,
-          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
-      } else if (deltaY !== 0) {
-        this.pillBox.remove_all_transitions();
-        this.pillBox.translation_y = deltaY;
-        this.pillBox.ease({
-          translationY: 0,
-          duration: OVERLAY_SHOW_DURATION_MS,
-          mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
-        this.previewBox.remove_all_transitions();
-        this.previewBox.translation_y = deltaY;
-        // Removing the transitions may have interrupted the fade-in, so finish it here.
         this.previewBox.ease({
           opacity: 255,
           translationY: 0,
