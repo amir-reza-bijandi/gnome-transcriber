@@ -46,17 +46,18 @@ export const PreviewViewport = GObject.registerClass(
         return;
       }
       const shouldAnimate = animate && this.heldHeight > 0;
-      const shownHeight = this.animatedHeight();
-      const oldTargetY = shouldAnimate ? this.targetY(this.measureFullHeight()) : 0;
-      const shownY = shouldAnimate ? this.animatedY(oldTargetY) : 0;
-      const oldHeld = this.heldHeight;
+      const [, width] = this.get_preferred_width(-1);
+      const oldHeight = shouldAnimate ? this.targetHeight(width) : 0;
+      const oldY = shouldAnimate ? this.targetY(width, oldHeight) : 0;
+      const shownHeight = this.animatedHeight(oldHeight);
+      const shownY = this.animatedY(oldY);
       this.label.clutter_text.set_markup(markup);
       this.holdHeight();
       if (!shouldAnimate) {
         this.stopAnimation();
         return;
       }
-      if (this.heldHeight !== oldHeld || this.targetY(this.measureFullHeight()) !== oldTargetY) {
+      if (this.heldHeight !== oldHeight || this.targetY(width, this.heldHeight) !== oldY) {
         this.startAnimation(shownY, shownHeight);
       }
     }
@@ -67,20 +68,21 @@ export const PreviewViewport = GObject.registerClass(
       this.queue_relayout();
     }
 
-    private measureFullHeight(): number {
-      const [, width] = this.get_preferred_width(-1);
-      return this.label?.get_preferred_height(width)[1] ?? 0;
+    /** Height at this width, never below the held one. */
+    private targetHeight(forWidth: number): number {
+      return Math.max(this.heldHeight, this.measureClippedHeight(forWidth));
     }
 
     private holdHeight(): void {
       const [, width] = this.get_preferred_width(-1);
-      this.heldHeight = Math.max(this.heldHeight, this.measureClippedHeight(width));
+      this.heldHeight = this.targetHeight(width);
       this.queue_relayout();
     }
 
     /** Text shorter than the viewport sits at the top; longer text is anchored to the bottom. */
-    private targetY(fullHeight: number): number {
-      return Math.min(0, this.heldHeight - fullHeight);
+    private targetY(width: number, height: number): number {
+      const fullHeight = this.label?.get_preferred_height(width)[1] ?? 0;
+      return Math.min(0, height - fullHeight);
     }
 
     private animatedY(targetY: number): number {
@@ -89,12 +91,12 @@ export const PreviewViewport = GObject.registerClass(
         : targetY;
     }
 
-    private animatedHeight(): number {
+    private animatedHeight(targetHeight: number): number {
       return this.timeline
         ? Math.round(
-            this.startHeight + (this.heldHeight - this.startHeight) * this.timeline.get_progress(),
+            this.startHeight + (targetHeight - this.startHeight) * this.timeline.get_progress(),
           )
-        : this.heldHeight;
+        : targetHeight;
     }
 
     private startAnimation(startY: number, startHeight: number): void {
@@ -120,8 +122,8 @@ export const PreviewViewport = GObject.registerClass(
       return this.label?.get_preferred_width(forHeight) ?? [0, 0];
     }
 
-    override vfunc_get_preferred_height(_forWidth: number): [number, number] {
-      const height = this.animatedHeight();
+    override vfunc_get_preferred_height(forWidth: number): [number, number] {
+      const height = this.animatedHeight(this.targetHeight(forWidth));
       return [height, height];
     }
 
@@ -158,7 +160,7 @@ export const PreviewViewport = GObject.registerClass(
       const width = box.get_width();
       const [, fullHeight] = this.label.get_preferred_height(width);
       // Whole pixels only, or the glyphs shimmer while gliding.
-      const y1 = Math.round(this.animatedY(this.targetY(fullHeight)));
+      const y1 = Math.round(this.animatedY(this.targetY(width, this.targetHeight(width))));
       this.label.allocate(new Clutter.ActorBox({ x1: 0, y1, x2: width, y2: y1 + fullHeight }));
     }
   },

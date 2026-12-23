@@ -560,10 +560,11 @@ export class FloatingPill {
       this.pillBox.remove_all_transitions();
     }
 
+    // Shown first: a hidden card has no style yet, so its text would be measured wrong.
+    this.previewBox.show();
     this.previewViewport.setMarkup(markup, wasVisible && !wasHiding && animate);
     this.previewMarkup = markup;
     this.isRevealPending = this.textReveal.isAnimating(now);
-    this.previewBox.show();
 
     if (this.container.visible) {
       this.reposition();
