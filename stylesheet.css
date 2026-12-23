@@ -72,7 +72,7 @@
 }
 
 .transcriber-pill-preview {
-  max-width: 452px;
+  width: 452px;
   font-size: 13px;
   font-weight: normal;
 }

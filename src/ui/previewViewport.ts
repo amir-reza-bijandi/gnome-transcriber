@@ -7,15 +7,17 @@ const ANIMATION_DURATION_MS = 160;
 
 /**
  * Clips a wrapping label to its last `maxLines` lines, so older lines scroll off the top
- * as text is appended.
+ * as text is appended. The height only grows until released, because revised transcripts
+ * re-wrap and mixed scripts have uneven line boxes.
  */
 export const PreviewViewport = GObject.registerClass(
   class TranscriberPreviewViewport extends St.Widget {
     private label: St.Label | null = null;
     private maxLines = 1;
     private timeline: Clutter.Timeline | null = null;
-    /** Distance the text still has to glide when the running animation started. */
-    private scrollDistance = 0;
+    private heldHeight = 0;
+    /** Label offset and viewport height when the running animation started. */
+    private startY = 0;
     private startHeight = 0;
     /** Called on each animation frame, so the owner can re-anchor the resizing card. */
     onFrame: (() => void) | null = null;
@@ -28,7 +30,14 @@ export const PreviewViewport = GObject.registerClass(
 
     setMaxLines(maxLines: number): void {
       this.maxLines = maxLines;
-      this.queue_relayout();
+      this.releaseHeight();
+      this.holdHeight();
+    }
+
+    /** Lets the next text set the height afresh, even if that shrinks the card. */
+    releaseHeight(): void {
+      this.heldHeight = 0;
+      this.stopAnimation();
     }
 
     /** Replaces the text; with `animate`, the card grows and older lines glide into place. */
@@ -36,18 +45,19 @@ export const PreviewViewport = GObject.registerClass(
       if (!this.label) {
         return;
       }
-      const before = animate ? this.measureFullHeight() : 0;
-      const shownHeight = animate
-        ? this.get_preferred_height(this.get_preferred_width(-1)[1])[1]
-        : 0;
+      const shouldAnimate = animate && this.heldHeight > 0;
+      const shownHeight = this.animatedHeight();
+      const oldTargetY = shouldAnimate ? this.targetY(this.measureFullHeight()) : 0;
+      const shownY = shouldAnimate ? this.animatedY(oldTargetY) : 0;
+      const oldHeld = this.heldHeight;
       this.label.clutter_text.set_markup(markup);
-      if (!animate) {
+      this.holdHeight();
+      if (!shouldAnimate) {
         this.stopAnimation();
         return;
       }
-      const delta = this.measureFullHeight() - before;
-      if (delta !== 0) {
-        this.startAnimation(delta + this.remainingScroll(), shownHeight);
+      if (this.heldHeight !== oldHeld || this.targetY(this.measureFullHeight()) !== oldTargetY) {
+        this.startAnimation(shownY, shownHeight);
       }
     }
 
@@ -62,13 +72,34 @@ export const PreviewViewport = GObject.registerClass(
       return this.label?.get_preferred_height(width)[1] ?? 0;
     }
 
-    private remainingScroll(): number {
-      return this.timeline ? this.scrollDistance * (1 - this.timeline.get_progress()) : 0;
+    private holdHeight(): void {
+      const [, width] = this.get_preferred_width(-1);
+      this.heldHeight = Math.max(this.heldHeight, this.measureClippedHeight(width));
+      this.queue_relayout();
     }
 
-    private startAnimation(scrollDistance: number, startHeight: number): void {
+    /** Text shorter than the viewport sits at the top; longer text is anchored to the bottom. */
+    private targetY(fullHeight: number): number {
+      return Math.min(0, this.heldHeight - fullHeight);
+    }
+
+    private animatedY(targetY: number): number {
+      return this.timeline
+        ? this.startY + (targetY - this.startY) * this.timeline.get_progress()
+        : targetY;
+    }
+
+    private animatedHeight(): number {
+      return this.timeline
+        ? Math.round(
+            this.startHeight + (this.heldHeight - this.startHeight) * this.timeline.get_progress(),
+          )
+        : this.heldHeight;
+    }
+
+    private startAnimation(startY: number, startHeight: number): void {
       this.timeline?.stop();
-      this.scrollDistance = scrollDistance;
+      this.startY = startY;
       this.startHeight = startHeight;
       const timeline = Clutter.Timeline.new_for_actor(this, ANIMATION_DURATION_MS);
       timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
@@ -89,12 +120,8 @@ export const PreviewViewport = GObject.registerClass(
       return this.label?.get_preferred_width(forHeight) ?? [0, 0];
     }
 
-    override vfunc_get_preferred_height(forWidth: number): [number, number] {
-      let height = this.measureClippedHeight(forWidth);
-      if (this.timeline) {
-        const progress = this.timeline.get_progress();
-        height = Math.round(this.startHeight + (height - this.startHeight) * progress);
-      }
+    override vfunc_get_preferred_height(_forWidth: number): [number, number] {
+      const height = this.animatedHeight();
       return [height, height];
     }
 
@@ -129,10 +156,9 @@ export const PreviewViewport = GObject.registerClass(
         return;
       }
       const width = box.get_width();
-      const height = box.get_height();
       const [, fullHeight] = this.label.get_preferred_height(width);
-      // Bottom-anchor the full text: the overflow sits above the clip.
-      const y1 = height - fullHeight + this.remainingScroll();
+      // Whole pixels only, or the glyphs shimmer while gliding.
+      const y1 = Math.round(this.animatedY(this.targetY(fullHeight)));
       this.label.allocate(new Clutter.ActorBox({ x1: 0, y1, x2: width, y2: y1 + fullHeight }));
     }
   },

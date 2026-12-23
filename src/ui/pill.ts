@@ -445,6 +445,7 @@ export class FloatingPill {
     }
 
     this.livePreviewFont = font;
+    this.previewViewport.releaseHeight();
     this.renderLivePreview();
   }
 
@@ -454,6 +455,7 @@ export class FloatingPill {
     }
 
     this.livePreviewLineHeight = lineHeight;
+    this.previewViewport.releaseHeight();
     this.renderLivePreview();
   }
 
@@ -539,13 +541,11 @@ export class FloatingPill {
     if (direction === 'rtl') {
       this.previewLabel.set_text_direction(Clutter.TextDirection.RTL);
       this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.RTL);
-      this.previewViewport.x_align = Clutter.ActorAlign.END;
       this.previewLabel.remove_style_class_name('transcriber-pill-preview-ltr');
       this.previewLabel.add_style_class_name('transcriber-pill-preview-rtl');
     } else {
       this.previewLabel.set_text_direction(Clutter.TextDirection.LTR);
       this.previewLabel.clutter_text.set_text_direction(Clutter.TextDirection.LTR);
-      this.previewViewport.x_align = Clutter.ActorAlign.START;
       this.previewLabel.remove_style_class_name('transcriber-pill-preview-rtl');
       this.previewLabel.add_style_class_name('transcriber-pill-preview-ltr');
     }
@@ -715,6 +715,7 @@ export class FloatingPill {
     this.isRevealPending = false;
     this.previewMarkup = '';
     this.previewViewport.setMarkup('', false);
+    this.previewViewport.releaseHeight();
     this.pillBox.remove_all_transitions();
     this.pillBox.translation_y = 0;
     this.previewBox.remove_all_transitions();
